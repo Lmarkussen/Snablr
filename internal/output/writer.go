@@ -904,6 +904,8 @@ func remediationGuidanceForCategory(category string) string {
 		return "Review retention of backup and export files, remove stale copies from shared locations, and restrict access to retained archives."
 	case "password-manager":
 		return "Move password-manager artifacts to approved storage, review who can access them, and confirm appropriate protection and retention controls."
+	case "sensitive-personal-data":
+		return "Move special-category personal data into the service's case or record system or a share restricted to that service, and review who has had access."
 	case "business-data", "pii":
 		return "Remove unnecessary sensitive exports from shared locations, apply retention controls, and restrict share permissions to only required users."
 	case "infrastructure":

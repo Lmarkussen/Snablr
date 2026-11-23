@@ -1,0 +1,340 @@
+# Special-category personal data (GDPR art. 9) in Norwegian public-sector shares:
+# child welfare (barnevern), mental health, health records, social services,
+# special education (PP-tjenesten), crisis shelters and substance abuse care.
+#
+# Tiers (the scanner reads the sensitive:* tags):
+#   path rules (sensitive:folder, always-flag): a folder named after such a
+#     service is ALWAYS reported, once, as a summary of the files below it.
+#     Files inside it get their own finding only when their content is a case
+#     file.
+#   filename rules (sensitive:document, always-flag): a file named after a case
+#     document is reported on its own. Templates, routines, guidance, annual
+#     reports and names that are only the document type ("Epikrise.docx") are
+#     kept as review material instead.
+#   filename/content rules (sensitive:topic): a file that only mentions the
+#     subject is review material.
+#   content rule (sensitive:case-marker): person and case fields (Fødselsnummer:,
+#     Barnets navn:, Saksnummer:) are ignored on their own and turn a file into
+#     a critical case file when the file is about a sensitive subject or lies in
+#     a sensitive folder.
+#
+# Path rule patterns are matched against each folder name separately, never the
+# file name; anchor short acronyms with ^ and $.
+version: 1
+name: sensitive-personal-data
+description: Child welfare, mental health, health, social services, special education, crisis shelter and substance abuse data in shares.
+rules:
+  # --- Folders --------------------------------------------------------------
+  - id: path.sensitive_child_welfare_folder
+    name: Child Welfare (Barnevern) Folder
+    description: Detect folders belonging to the child welfare service (barnevern) and its case processing.
+    type: path
+    pattern: 'barnevern|fosterhjem|beredskapshjem|omsorgsovertakelse|bekymringsmelding|fylkesnemnd|^familia$|^modulus'
+    case_sensitive: false
+    severity: critical
+    confidence: high
+    explanation: Child welfare case files describe children and families in detail and are among the most sensitive personal data a municipality holds.
+    remediation: Move child welfare data into the case management system or a share restricted to the child welfare service, and review who has had access.
+    tags: [sensitive-data, sensitive:folder, always-flag, barnevern, norwegian]
+    category: sensitive-personal-data
+    enabled: true
+    include_paths: []
+    exclude_paths: []
+    file_extensions: []
+    max_file_size: 0
+    action: report
+
+  - id: path.sensitive_mental_health_folder
+    name: Mental Health Folder
+    description: Detect folders belonging to mental health services (psykisk helse, psychiatry, DPS, BUP).
+    type: path
+    pattern: 'psykiatri|psykisk.?helse|distriktspsykiatrisk|kommunepsykolog|psykologtjeneste|^bup$|^dps$|^bup[-_ ]|^dps[-_ ]'
+    case_sensitive: false
+    severity: critical
+    confidence: high
+    explanation: Mental health records are special-category health data.
+    remediation: Move mental health records into the patient record system or a share restricted to the service, and review who has had access.
+    tags: [sensitive-data, sensitive:folder, always-flag, psykisk-helse, norwegian]
+    category: sensitive-personal-data
+    enabled: true
+    include_paths: []
+    exclude_paths: []
+    file_extensions: []
+    max_file_size: 0
+    action: report
+
+  - id: path.sensitive_health_records_folder
+    name: Health Records Folder
+    description: Detect folders holding patient records, discharge summaries or health service data (helsestasjon, legevakt, DIPS).
+    type: path
+    pattern: 'pasientjournal|epikrise|helsestasjon|skolehelsetjeneste|legevakt|helseopplysning|pasientdata|journalarkiv|^dips$'
+    case_sensitive: false
+    severity: critical
+    confidence: high
+    explanation: Patient records and health service data are special-category health data.
+    remediation: Keep patient data in the patient record system, restrict the share to the health service, and review who has had access.
+    tags: [sensitive-data, sensitive:folder, always-flag, helse, norwegian]
+    category: sensitive-personal-data
+    enabled: true
+    include_paths: []
+    exclude_paths: []
+    file_extensions: []
+    max_file_size: 0
+    action: report
+
+  - id: path.sensitive_social_services_folder
+    name: Social Services Folder
+    description: Detect folders belonging to social services (sosialhjelp, sosialtjenesten, kvalifiseringsprogrammet, NAV sosial).
+    type: path
+    pattern: 'sosialhjelp|sosialtjeneste|sosialkontor|kvalifiseringsprogram|^nav[-_ ]?sosial'
+    case_sensitive: false
+    severity: critical
+    confidence: high
+    explanation: Social assistance cases describe the finances, health and family situation of vulnerable people.
+    remediation: Move social service case data into the case system or a share restricted to the service, and review who has had access.
+    tags: [sensitive-data, sensitive:folder, always-flag, sosial, norwegian]
+    category: sensitive-personal-data
+    enabled: true
+    include_paths: []
+    exclude_paths: []
+    file_extensions: []
+    max_file_size: 0
+    action: report
+
+  - id: path.sensitive_special_education_folder
+    name: Special Education (PP-tjenesten) Folder
+    description: Detect folders belonging to the educational-psychological service (PPT) and special education decisions.
+    type: path
+    pattern: 'pp-?tjeneste|pedagogisk.?psykologisk|spesialundervisning|sakkyndig.?vurdering|^ppt[-_ ]?(?:sak|saker|tjeneste|tjenesten)$'
+    case_sensitive: false
+    severity: critical
+    confidence: high
+    explanation: PP-tjenesten files hold expert assessments of children's learning, health and family situation.
+    remediation: Move PPT case data into the case system or a share restricted to the service, and review who has had access.
+    tags: [sensitive-data, sensitive:folder, always-flag, ppt, norwegian]
+    category: sensitive-personal-data
+    enabled: true
+    include_paths: []
+    exclude_paths: []
+    file_extensions: []
+    max_file_size: 0
+    action: report
+
+  - id: path.sensitive_crisis_shelter_folder
+    name: Crisis Shelter Folder
+    description: Detect folders belonging to a crisis shelter (krisesenter).
+    type: path
+    pattern: 'krisesenter'
+    case_sensitive: false
+    severity: critical
+    confidence: high
+    explanation: Crisis shelter records can reveal where victims of violence are and who they are hiding from.
+    remediation: Move crisis shelter data to a share restricted to the shelter staff and review who has had access.
+    tags: [sensitive-data, sensitive:folder, always-flag, krisesenter, norwegian]
+    category: sensitive-personal-data
+    enabled: true
+    include_paths: []
+    exclude_paths: []
+    file_extensions: []
+    max_file_size: 0
+    action: report
+
+  - id: path.sensitive_substance_abuse_folder
+    name: Substance Abuse Care Folder
+    description: Detect folders belonging to substance abuse services (rusomsorg, ruskonsulent, LAR).
+    type: path
+    pattern: 'rusomsorg|rustjeneste|ruskonsulent|rusbehandling|legemiddelassistert|^rus[-_ ]og[-_ ]psykisk'
+    case_sensitive: false
+    severity: critical
+    confidence: high
+    explanation: Substance abuse treatment records are special-category health data.
+    remediation: Move substance abuse case data to a share restricted to the service and review who has had access.
+    tags: [sensitive-data, sensitive:folder, always-flag, rus, norwegian]
+    category: sensitive-personal-data
+    enabled: true
+    include_paths: []
+    exclude_paths: []
+    file_extensions: []
+    max_file_size: 0
+    action: report
+
+  # --- File names -----------------------------------------------------------
+  - id: filename.sensitive_case_documents
+    name: Sensitive Case Document Names
+    description: Detect files named after child welfare, health, mental health, special education, social service or crisis shelter case documents.
+    type: filename
+    pattern: 'bekymringsmelding|omsorgsovertakelse|akuttvedtak|barnevernssak|barnevernsak|tiltaksplan.*barn|epikrise|pasientjournal|journalnotat|journalutskrift|tvangsvedtak|tvangsinnleggelse|selvmordsrisiko|suicidalvurdering|sakkyndig.?vurdering|individuell.?oppl[æa]ringsplan|vedtak.*spesialundervisning|spesialundervisning.*vedtak|henvisning.*(?:bup|dps|psykiatri|psykolog)|sosialhjelp.*(?:s[øo]knad|vedtak)|(?:s[øo]knad|vedtak).*sosialhjelp|krisesenter.*(?:journal|beboer|registrering)'
+    case_sensitive: false
+    severity: critical
+    confidence: high
+    explanation: The file name identifies a case document about a person in a sensitive service.
+    remediation: Move the document into the service's case or record system and review who has had access to the share.
+    tags: [sensitive-data, sensitive:document, always-flag, norwegian]
+    category: sensitive-personal-data
+    enabled: true
+    include_paths: []
+    exclude_paths: []
+    file_extensions: []
+    max_file_size: 0
+    action: report
+
+  - id: filename.sensitive_subject_names
+    name: Sensitive Subject File Names
+    description: Detect files whose name mentions child welfare, mental health, crisis shelters, social services, special education or substance abuse care.
+    type: filename
+    pattern: 'barnevern|fosterhjem|beredskapshjem|fylkesnemnd|psykiatri|psykisk.?helse|krisesenter|sosialhjelp|sosialtjeneste|pp-?tjeneste|spesialundervisning|helsestasjon|skolehelsetjeneste|rusomsorg|rustjeneste|ruskonsulent|legemiddelassistert|kvalifiseringsprogram'
+    case_sensitive: false
+    severity: medium
+    confidence: medium
+    explanation: The file name mentions a sensitive service; review whether it holds personal data.
+    tags: [sensitive-data, sensitive:topic, norwegian]
+    category: sensitive-personal-data
+    enabled: true
+    include_paths: []
+    exclude_paths: []
+    file_extensions: []
+    max_file_size: 0
+    action: report
+
+  # --- Content --------------------------------------------------------------
+  - id: content.sensitive_child_welfare_subject
+    name: Child Welfare Subject
+    description: Detect documents that discuss child welfare (barnevern) matters.
+    type: content
+    pattern: 'barnevern\p{L}*|bekymringsmelding\p{L}*|omsorgsovertakelse\p{L}*|akuttvedtak\p{L}*|fosterhjem\p{L}*|beredskapshjem\p{L}*|fylkesnemnd\p{L}*|barneverns- og helsenemnd\p{L}*'
+    case_sensitive: false
+    severity: medium
+    confidence: medium
+    tags: [sensitive-data, sensitive:topic, barnevern, norwegian]
+    category: sensitive-personal-data
+    enabled: true
+    include_paths: []
+    exclude_paths: [node_modules, vendor, site-packages, dist-packages, dictionaries, hunspell]
+    file_extensions: [.csv, .doc, .eml, .htm, .html, .md, .rtf, .tsv, .txt, .xls, .xml]
+    max_file_size: 2097152
+    action: report
+
+  - id: content.sensitive_mental_health_subject
+    name: Mental Health Subject
+    description: Detect documents that discuss mental health conditions, psychiatric care or suicide risk.
+    type: content
+    pattern: 'psykiatri\p{L}*|psykiske? (?:helse|helsevern|lidelse\p{L}*|sykdom\p{L}*)|psykose\p{L}*|selvmord\p{L}*|suicidal\p{L}*|suicidforsøk\p{L}*|suicidrisiko\p{L}*|suicidvurdering\p{L}*|tvangsinnleggelse\p{L}*|tvungen observasjon|distriktspsykiatrisk\p{L}*'
+    case_sensitive: false
+    severity: medium
+    confidence: medium
+    tags: [sensitive-data, sensitive:topic, psykisk-helse, norwegian]
+    category: sensitive-personal-data
+    enabled: true
+    include_paths: []
+    exclude_paths: [node_modules, vendor, site-packages, dist-packages, dictionaries, hunspell]
+    file_extensions: [.csv, .doc, .eml, .htm, .html, .md, .rtf, .tsv, .txt, .xls, .xml]
+    max_file_size: 2097152
+    action: report
+
+  - id: content.sensitive_health_subject
+    name: Health Record Subject
+    description: Detect documents that contain patient records, discharge summaries or diagnoses.
+    type: content
+    pattern: 'epikrise\p{L}*|pasientjournal\p{L}*|journalnotat\p{L}*|helseopplysning\p{L}*|diagnosekode\p{L}*|ICD-10'
+    case_sensitive: false
+    severity: medium
+    confidence: medium
+    tags: [sensitive-data, sensitive:topic, helse, norwegian]
+    category: sensitive-personal-data
+    enabled: true
+    include_paths: []
+    exclude_paths: [node_modules, vendor, site-packages, dist-packages, dictionaries, hunspell]
+    file_extensions: [.csv, .doc, .eml, .htm, .html, .md, .rtf, .tsv, .txt, .xls, .xml]
+    max_file_size: 2097152
+    action: report
+
+  - id: content.sensitive_social_services_subject
+    name: Social Services Subject
+    description: Detect documents that discuss social assistance cases.
+    type: content
+    pattern: 'sosialhjelp\p{L}*|sosialtjeneste\p{L}*|kvalifiseringsprogram\p{L}*|kvalifiseringsstønad\p{L}*|økonomisk stønad'
+    case_sensitive: false
+    severity: medium
+    confidence: medium
+    tags: [sensitive-data, sensitive:topic, sosial, norwegian]
+    category: sensitive-personal-data
+    enabled: true
+    include_paths: []
+    exclude_paths: [node_modules, vendor, site-packages, dist-packages, dictionaries, hunspell]
+    file_extensions: [.csv, .doc, .eml, .htm, .html, .md, .rtf, .tsv, .txt, .xls, .xml]
+    max_file_size: 2097152
+    action: report
+
+  - id: content.sensitive_special_education_subject
+    name: Special Education Subject
+    description: Detect documents from the educational-psychological service or about special education.
+    type: content
+    pattern: 'pedagogisk-psykologisk|PP-tjeneste\p{L}*|spesialundervisning\p{L}*|sakkyndige? vurdering\p{L}*|individuelle? opplæringsplan\p{L}*'
+    case_sensitive: false
+    severity: medium
+    confidence: medium
+    tags: [sensitive-data, sensitive:topic, ppt, norwegian]
+    category: sensitive-personal-data
+    enabled: true
+    include_paths: []
+    exclude_paths: [node_modules, vendor, site-packages, dist-packages, dictionaries, hunspell]
+    file_extensions: [.csv, .doc, .eml, .htm, .html, .md, .rtf, .tsv, .txt, .xls, .xml]
+    max_file_size: 2097152
+    action: report
+
+  - id: content.sensitive_crisis_shelter_subject
+    name: Crisis Shelter Subject
+    description: Detect documents about crisis shelters or violence in close relationships.
+    type: content
+    pattern: 'krisesenter\p{L}*|voldsutsatt\p{L}*|vold i nære relasjoner'
+    case_sensitive: false
+    severity: medium
+    confidence: medium
+    tags: [sensitive-data, sensitive:topic, krisesenter, norwegian]
+    category: sensitive-personal-data
+    enabled: true
+    include_paths: []
+    exclude_paths: [node_modules, vendor, site-packages, dist-packages, dictionaries, hunspell]
+    file_extensions: [.csv, .doc, .eml, .htm, .html, .md, .rtf, .tsv, .txt, .xls, .xml]
+    max_file_size: 2097152
+    action: report
+
+  - id: content.sensitive_substance_abuse_subject
+    name: Substance Abuse Subject
+    description: Detect documents about substance abuse treatment.
+    type: content
+    pattern: 'rusbehandling\p{L}*|rusmisbruk\p{L}*|rusavhengig\p{L}*|rusomsorg\p{L}*|legemiddelassistert rehabilitering|substitusjonsbehandling\p{L}*'
+    case_sensitive: false
+    severity: medium
+    confidence: medium
+    tags: [sensitive-data, sensitive:topic, rus, norwegian]
+    category: sensitive-personal-data
+    enabled: true
+    include_paths: []
+    exclude_paths: [node_modules, vendor, site-packages, dist-packages, dictionaries, hunspell]
+    file_extensions: [.csv, .doc, .eml, .htm, .html, .md, .rtf, .tsv, .txt, .xls, .xml]
+    max_file_size: 2097152
+    action: report
+
+  # Ignored on its own: only counts inside a sensitive subject or folder.
+  - id: content.sensitive_case_person_fields
+    name: Sensitive Case Person Fields
+    description: Detect person and case fields (fødselsnummer, the child's or patient's name, case number) that make a document about a sensitive subject a case file.
+    type: content
+    # A label counts only with a value after it (blank forms and UI strings
+    # such as "Fødselsnummer:" alone do not); a header row needs table
+    # separators, never the ", " of a prose list.
+    pattern: '(?m)(?:^|[^\p{L}])(?:fødselsnummer|fødselsnr\.?|fødselsdato|født|personnummer|personnr\.?|fnr\.?|f\.nr\.?|d-nummer|barnets navn|navn på barnet|elevens navn|pasientens navn|klientens navn|brukerens navn|saksnummer|saksnr\.?|journalnummer|journalnr\.?|pasient-?id|klient-?id|diagnose)[ \t]*[:=][ \t]*[\p{L}\p{N}]|(?:^|[;\t|,])[ \t]*"?(?:fødselsnummer|personnummer|fnr)"?[ \t]*[;\t|]|(?:^|,)"?(?:fødselsnummer|personnummer|fnr)"?,[^\s,]'
+    case_sensitive: false
+    severity: low
+    confidence: medium
+    explanation: Person and case fields in a document about a sensitive service identify the people the case is about.
+    remediation: Move the case file into the service's case or record system and review who has had access to the share.
+    tags: [sensitive-data, sensitive:case-marker, norwegian]
+    category: sensitive-personal-data
+    enabled: true
+    include_paths: []
+    exclude_paths: [node_modules, vendor, site-packages, dist-packages, dictionaries, hunspell]
+    file_extensions: [.csv, .doc, .eml, .htm, .html, .md, .rtf, .tsv, .txt, .xls, .xml]
+    max_file_size: 2097152
+    action: report

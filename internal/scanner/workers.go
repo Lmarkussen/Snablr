@@ -32,6 +32,11 @@ type Job struct {
 	Metadata    FileMetadata
 	LoadContent ContentLoader
 	OnComplete  JobCallback
+	// Findings, when set, are written as they are: the job reads and
+	// evaluates nothing. Share-level results (such as sensitive folder
+	// summaries) use it so they reach the sink through the same collector
+	// as every file finding.
+	Findings []Finding
 }
 
 type Result struct {
@@ -146,6 +151,13 @@ func (p *WorkerPool) runWorker(ctx context.Context, jobs <-chan Job, results cha
 func (p *WorkerPool) processJob(ctx context.Context, job Job) (result Result) {
 	meta := job.Metadata.Normalized()
 	result = Result{Metadata: meta, onComplete: job.OnComplete}
+	if len(job.Findings) > 0 {
+		result.Evaluation = Evaluation{Findings: job.Findings}
+		if p.recorder != nil {
+			p.recorder.AddMatchesFound(len(job.Findings))
+		}
+		return result
+	}
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			err := fmt.Errorf("scanner worker panic for %s: %v", meta.FilePath, recovered)

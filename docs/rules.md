@@ -19,11 +19,12 @@ That separation means:
 - the scanner only evaluates metadata and content against loaded rules
 - the rule pack can evolve independently from Go code
 
-Snablr supports three rule types:
+Snablr supports four rule types:
 
 - `content`
 - `filename`
 - `extension`
+- `path`
 
 It also supports:
 
@@ -78,7 +79,7 @@ Important fields:
 - `description`
   Short purpose statement
 - `type`
-  Matching surface: `content`, `filename`, or `extension`
+  Matching surface: `content`, `filename`, `extension`, or `path`
 - `pattern`
   Regular expression applied to the selected surface
 - `case_sensitive`
@@ -155,6 +156,40 @@ Use it for:
 - script-heavy file types
 - key or certificate material
 - export or database file types
+
+### `path`
+
+The regex is applied to each folder name on the file's path separately, never
+to the file name. Anchor short names with `^` and `$` (`^bup$`). For each rule,
+only the outermost matching folder counts. When a share walk completes, Snablr
+reports one summary finding per matched folder: the folder, how many files were
+listed below it, and the first 20 file paths in sorted order. Files below the
+folder are not reported one at a time.
+
+Use it for:
+
+- folders that belong to a service whose data is always sensitive
+
+### Sensitive personal data tags
+
+`configs/rules/default/sensitive.yml` reports special-category personal data
+(child welfare, mental health, health records, social services, special
+education, crisis shelters, substance abuse care). The scanner reads these
+tags:
+
+- `always-flag`: the finding is always actionable
+- `sensitive:folder` (path rules): the folder is a sensitive context
+- `sensitive:document` (filename rules): a case document; templates,
+  routines, guidance and annual reports (`mal`, `rutine`, `veileder`,
+  `årsmelding`, ...) are kept as review material
+- `sensitive:topic`: the file only mentions the subject and is review material
+- `sensitive:case-marker` (content rules): person or case fields such as
+  `Fødselsnummer:`; ignored on their own, and a critical case file when the
+  file is about a sensitive subject, is named as one, or lies in a sensitive
+  folder
+
+Inside a sensitive folder, a file gets its own finding only when it is a case
+file; everything else is covered by the folder summary.
 
 ## Action Semantics
 

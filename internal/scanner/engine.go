@@ -67,6 +67,7 @@ type Engine struct {
 	filenameRules      []rules.Rule
 	extensionRules     []rules.Rule
 	contentRules       []rules.Rule
+	pathRules          []rules.Rule
 	contentExtHints    map[string]struct{}
 	archiveExtHints    map[string]struct{}
 	hasGenericText     bool
@@ -142,6 +143,7 @@ func NewEngine(opts Options, manager *rules.Manager, sink FindingSink, log *logx
 		filenameRules:     filenameRules,
 		extensionRules:    extensionRules,
 		contentRules:      contentRules,
+		pathRules:         manager.RulesByType(rules.RuleTypePath),
 		contentExtHints:   contentExtHints,
 		archiveExtHints:   archiveExtHints,
 		hasGenericText:    hasGenericText,
@@ -397,7 +399,7 @@ func (e *Engine) evaluateStandard(meta FileMetadata, content []byte, forceConten
 		e.windowsInspector.NeedsContent(windowsCandidate(meta)) ||
 		e.sccmInspector.NeedsContent(sccmCandidate(meta))
 	if !evaluation.NeedContent || len(content) == 0 {
-		evaluation.Findings = correlateFindings(meta, evaluation.Findings)
+		evaluation.Findings = correlateFindings(meta, e.resolveSensitiveFindings(meta, evaluation.Findings))
 		evaluation.Findings = adjustAWSArtifactVisibility(evaluation.Findings)
 		evaluation.Findings = adjustBrowserArtifactVisibility(evaluation.Findings)
 		e.recordValidationFindings(evaluation.Findings)
@@ -474,7 +476,7 @@ func (e *Engine) evaluateStandard(meta FileMetadata, content []byte, forceConten
 	sqliteMatches := e.sqliteInspector.InspectContent(sqliteCandidate(meta), content)
 	evaluation.Findings = append(evaluation.Findings, findingsFromSQLiteMatches(meta, sqliteMatches)...)
 	e.recordSQLiteCredentialCandidates(meta, sqliteMatches)
-	evaluation.Findings = correlateFindings(meta, evaluation.Findings)
+	evaluation.Findings = correlateFindings(meta, e.resolveSensitiveFindings(meta, evaluation.Findings))
 	evaluation.Findings = adjustAWSArtifactVisibility(evaluation.Findings)
 	evaluation.Findings = adjustBrowserArtifactVisibility(evaluation.Findings)
 	if len(evaluation.Findings) == 0 {

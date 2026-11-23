@@ -361,7 +361,10 @@ func RunScan(ctx context.Context, opts ScanOptions) (err error) {
 			operatorInterrupted = true
 			return nil
 		}
-		if errors.Is(err, context.DeadlineExceeded) {
+		// A network timeout (an LDAP or SMB connect that timed out) also
+		// matches context.DeadlineExceeded; only the scan's own deadline is
+		// the time limit.
+		if errors.Is(err, context.DeadlineExceeded) && errors.Is(scanCtx.Err(), context.DeadlineExceeded) {
 			logger.Warnf("max scan time reached during target discovery")
 			return nil
 		}
@@ -556,7 +559,10 @@ func RunScan(ctx context.Context, opts ScanOptions) (err error) {
 				operatorInterrupted = true
 				return nil
 			}
-			if errors.Is(err, context.DeadlineExceeded) {
+			// A host that cannot be reached times out its connect, which also
+			// matches context.DeadlineExceeded; that is a host failure, and the
+			// scan goes on. Only the scan's own deadline is the time limit.
+			if errors.Is(err, context.DeadlineExceeded) && errors.Is(scanCtx.Err(), context.DeadlineExceeded) {
 				timedOut = true
 				output.SetStatus(sink, "time limit reached")
 				output.MarkTargetProcessed(sink)
@@ -905,6 +911,7 @@ func scanHost(ctx context.Context, host, source string, dfsTargets []discovery.D
 			stateManager.StartShare(host, shareName)
 		}
 
+		sensitiveFolders := engine.NewSensitiveFolderTracker()
 		fileInputs := make([]planner.FileInput, 0, sharePlanningBatchSize)
 		fileIndex := make(map[string]smb.RemoteFile, sharePlanningBatchSize)
 		skippedBundleCandidates := make(map[artifactbundle.BundleKey]map[artifact.Kind]bundleCandidate)
@@ -1078,6 +1085,7 @@ func scanHost(ctx context.Context, host, source string, dfsTargets []discovery.D
 			if shareScheduler.isCurrentSkipped() {
 				return nil
 			}
+			sensitiveFolders.Observe(remote.Path)
 			fileSource := sharePlan.Source
 			if hasDFSHint {
 				fileSource = "dfs"
@@ -1119,6 +1127,14 @@ func scanHost(ctx context.Context, host, source string, dfsTargets []discovery.D
 			continue
 		}
 		if err := flushBatch(); err != nil {
+			if stateManager != nil {
+				stateManager.AbortShare(host, shareName)
+			}
+			walkErrs = append(walkErrs, fmt.Errorf("%s/%s: %w", host, shareName, err))
+			shareScheduler.complete()
+			continue
+		}
+		if err := emitSensitiveFolderSummaries(poolCtx, jobs, sensitiveFolders, sensitiveFolderBase(host, shareName, sharePlan, shareInfoByName, hasDFSHint, dfsHint), stateManager, logger); err != nil {
 			if stateManager != nil {
 				stateManager.AbortShare(host, shareName)
 			}

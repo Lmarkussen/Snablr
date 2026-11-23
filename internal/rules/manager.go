@@ -29,6 +29,7 @@ type Manager struct {
 	contentRules   []Rule
 	filenameRules  []Rule
 	extensionRules []Rule
+	pathRules      []Rule
 	skipRules      []Rule
 }
 
@@ -52,6 +53,7 @@ func (m *Manager) Reload() ([]ValidationIssue, error) {
 	m.contentRules = nil
 	m.filenameRules = nil
 	m.extensionRules = nil
+	m.pathRules = nil
 	m.skipRules = nil
 
 	for _, rule := range enabledRules {
@@ -62,6 +64,8 @@ func (m *Manager) Reload() ([]ValidationIssue, error) {
 			m.filenameRules = append(m.filenameRules, rule)
 		case RuleTypeExtension:
 			m.extensionRules = append(m.extensionRules, rule)
+		case RuleTypePath:
+			m.pathRules = append(m.pathRules, rule)
 		}
 
 		if rule.Action == ActionSkip {
@@ -117,6 +121,8 @@ func (m *Manager) RulesByType(ruleType RuleType) []Rule {
 		source = m.filenameRules
 	case RuleTypeExtension:
 		source = m.extensionRules
+	case RuleTypePath:
+		source = m.pathRules
 	}
 
 	out := make([]Rule, len(source))
@@ -147,6 +153,7 @@ func (m *Manager) MatchFilename(candidate Candidate) []MatchResult {
 	results := make([]MatchResult, 0)
 	results = append(results, collectMatches(m.filenameRules, candidate)...)
 	results = append(results, collectMatches(m.extensionRules, candidate)...)
+	results = append(results, collectMatches(m.pathRules, candidate)...)
 	return results
 }
 
@@ -257,6 +264,17 @@ func ruleEligible(rule Rule, candidate Candidate) bool {
 }
 
 func matchRule(rule Rule, candidate Candidate) (bool, []string) {
+	if rule.Type == RuleTypePath {
+		if rule.compiled == nil {
+			return false, nil
+		}
+		for _, segment := range FolderSegments(candidate.Path) {
+			if match := rule.compiled.FindString(segment); match != "" {
+				return true, []string{segment}
+			}
+		}
+		return false, nil
+	}
 	input := candidateValue(rule.Type, candidate)
 	if input == "" {
 		return false, nil
@@ -283,6 +301,29 @@ func candidateValue(ruleType RuleType, candidate Candidate) string {
 	default:
 		return ""
 	}
+}
+
+// FolderSegments returns the folder names on a file's path, outermost first,
+// without the file name. Archive members ("a/b.zip!c/d.txt") are reduced to
+// the container's location: folders inside an archive are not share folders.
+func FolderSegments(filePath string) []string {
+	if index := strings.Index(filePath, "!"); index >= 0 {
+		filePath = filePath[:index]
+	}
+	filePath = strings.ReplaceAll(filePath, `\`, "/")
+	parts := strings.Split(filePath, "/")
+	if len(parts) <= 1 {
+		return nil
+	}
+	segments := make([]string, 0, len(parts)-1)
+	for _, part := range parts[:len(parts)-1] {
+		part = strings.TrimSpace(part)
+		if part == "" || part == "." {
+			continue
+		}
+		segments = append(segments, part)
+	}
+	return segments
 }
 
 func matchExtensionList(candidateExt string, ruleExts []string) bool {

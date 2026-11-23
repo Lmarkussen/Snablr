@@ -81,7 +81,7 @@ func hasStrongEvidence(f Finding) bool {
 	if hasAlwaysFlagTag(f) {
 		return true
 	}
-	if isSensitiveTopicOnly(f) {
+	if isSensitiveTopicOnly(f) || findingHasTag(f, tagTriageReview) {
 		return false
 	}
 	if needsDecryptionFirst(f) {

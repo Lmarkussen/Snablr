@@ -191,6 +191,21 @@ tags:
 Inside a sensitive folder, a file gets its own finding only when it is a case
 file; everything else is covered by the folder summary.
 
+### Norwegian national identity numbers
+
+The built-in rule `nationalid.norwegian_identity_numbers` reports
+fødselsnummer, D-nummer and H-nummer. A number counts only when both control
+digits are correct and its date is real. Then:
+
+- five or more valid numbers, when most 11-digit numbers in the file are valid
+  or they sit under a label, are a register: actionable, severity high;
+- fewer numbers next to a label (`Fødselsnummer:`, an `fnr` column header, a
+  label on the line above) are review material;
+- a lone number without a label is not reported;
+- synthetic test numbers (month + 80) are low-severity review material;
+- numbers in a file about a sensitive subject or in a sensitive folder make
+  the file a critical case file.
+
 ## Action Semantics
 
 ### `report`

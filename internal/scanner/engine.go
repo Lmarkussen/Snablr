@@ -463,6 +463,7 @@ func (e *Engine) evaluateStandard(meta FileMetadata, content []byte, forceConten
 		}
 	}
 	evaluation.Findings = append(evaluation.Findings, e.contentScanner.Scan(e.contentRules, meta, ruleContent)...)
+	evaluation.Findings = append(evaluation.Findings, nationalIDFindings(meta, ruleContent)...)
 	evaluation.Findings = append(evaluation.Findings, findingsFromAWSMatches(meta, e.awsInspector.InspectContent(awsCandidate(meta), inspectContent))...)
 	evaluation.Findings = append(evaluation.Findings, findingsFromCloudMatches(meta, e.cloudInspector.InspectContent(cloudCandidate(meta), inspectContent))...)
 	evaluation.Findings = append(evaluation.Findings, findingsFromWindowsMatches(meta, e.windowsInspector.InspectContent(windowsCandidate(meta), content))...)

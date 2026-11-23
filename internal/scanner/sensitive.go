@@ -138,7 +138,7 @@ func (e *Engine) resolveSensitiveFindings(meta FileMetadata, findings []Finding)
 	hasMarker := false
 	hasSensitive := false
 	for _, finding := range findings {
-		if findingHasTag(finding, tagSensitiveCaseMarker) {
+		if findingHasTag(finding, tagSensitiveCaseMarker) || findingHasTag(finding, tagNationalID) {
 			hasMarker = true
 		}
 		if findingHasTag(finding, tagSensitiveTopic) || findingHasTag(finding, tagSensitiveDocument) {
@@ -156,6 +156,15 @@ func (e *Engine) resolveSensitiveFindings(meta FileMetadata, findings []Finding)
 	out := findings[:0:0]
 	for _, finding := range findings {
 		switch {
+		case findingHasTag(finding, tagNationalID):
+			// Identity numbers are reported on their own merits; in a sensitive
+			// context they identify the people the case is about.
+			if context && !template && !findingHasTag(finding, tagSyntheticID) {
+				finding = asSensitiveCaseFile(finding, inFolder)
+				finding.Category = "sensitive-personal-data"
+				finding.Tags = removeTag(finding.Tags, tagTriageReview)
+				caseFile = true
+			}
 		case findingHasTag(finding, tagSensitiveCaseMarker):
 			// Person and case fields are everywhere (HR, school, invoices); they
 			// only matter where the subject is sensitive.
@@ -276,6 +285,16 @@ func isTemplateOrGuidance(meta FileMetadata) bool {
 		}
 	}
 	return false
+}
+
+func removeTag(tags []string, tag string) []string {
+	out := tags[:0:0]
+	for _, value := range tags {
+		if !strings.EqualFold(strings.TrimSpace(value), tag) {
+			out = append(out, value)
+		}
+	}
+	return out
 }
 
 func ruleHasTag(rule rules.Rule, tag string) bool {

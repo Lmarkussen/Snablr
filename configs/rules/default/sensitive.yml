@@ -210,8 +210,8 @@ rules:
     enabled: true
     include_paths: []
     exclude_paths: [node_modules, vendor, site-packages, dist-packages, dictionaries, hunspell]
-    file_extensions: [.csv, .doc, .eml, .htm, .html, .md, .rtf, .tsv, .txt, .xls, .xml]
-    max_file_size: 2097152
+    file_extensions: [.csv, .doc, .eml, .htm, .html, .md, .pdf, .rtf, .tsv, .txt, .xls, .xml]
+    max_file_size: 10485760
     action: report
 
   - id: content.sensitive_mental_health_subject
@@ -227,8 +227,8 @@ rules:
     enabled: true
     include_paths: []
     exclude_paths: [node_modules, vendor, site-packages, dist-packages, dictionaries, hunspell]
-    file_extensions: [.csv, .doc, .eml, .htm, .html, .md, .rtf, .tsv, .txt, .xls, .xml]
-    max_file_size: 2097152
+    file_extensions: [.csv, .doc, .eml, .htm, .html, .md, .pdf, .rtf, .tsv, .txt, .xls, .xml]
+    max_file_size: 10485760
     action: report
 
   - id: content.sensitive_health_subject
@@ -244,8 +244,8 @@ rules:
     enabled: true
     include_paths: []
     exclude_paths: [node_modules, vendor, site-packages, dist-packages, dictionaries, hunspell]
-    file_extensions: [.csv, .doc, .eml, .htm, .html, .md, .rtf, .tsv, .txt, .xls, .xml]
-    max_file_size: 2097152
+    file_extensions: [.csv, .doc, .eml, .htm, .html, .md, .pdf, .rtf, .tsv, .txt, .xls, .xml]
+    max_file_size: 10485760
     action: report
 
   - id: content.sensitive_social_services_subject
@@ -261,8 +261,8 @@ rules:
     enabled: true
     include_paths: []
     exclude_paths: [node_modules, vendor, site-packages, dist-packages, dictionaries, hunspell]
-    file_extensions: [.csv, .doc, .eml, .htm, .html, .md, .rtf, .tsv, .txt, .xls, .xml]
-    max_file_size: 2097152
+    file_extensions: [.csv, .doc, .eml, .htm, .html, .md, .pdf, .rtf, .tsv, .txt, .xls, .xml]
+    max_file_size: 10485760
     action: report
 
   - id: content.sensitive_special_education_subject
@@ -278,8 +278,8 @@ rules:
     enabled: true
     include_paths: []
     exclude_paths: [node_modules, vendor, site-packages, dist-packages, dictionaries, hunspell]
-    file_extensions: [.csv, .doc, .eml, .htm, .html, .md, .rtf, .tsv, .txt, .xls, .xml]
-    max_file_size: 2097152
+    file_extensions: [.csv, .doc, .eml, .htm, .html, .md, .pdf, .rtf, .tsv, .txt, .xls, .xml]
+    max_file_size: 10485760
     action: report
 
   - id: content.sensitive_crisis_shelter_subject
@@ -295,8 +295,8 @@ rules:
     enabled: true
     include_paths: []
     exclude_paths: [node_modules, vendor, site-packages, dist-packages, dictionaries, hunspell]
-    file_extensions: [.csv, .doc, .eml, .htm, .html, .md, .rtf, .tsv, .txt, .xls, .xml]
-    max_file_size: 2097152
+    file_extensions: [.csv, .doc, .eml, .htm, .html, .md, .pdf, .rtf, .tsv, .txt, .xls, .xml]
+    max_file_size: 10485760
     action: report
 
   - id: content.sensitive_substance_abuse_subject
@@ -312,8 +312,8 @@ rules:
     enabled: true
     include_paths: []
     exclude_paths: [node_modules, vendor, site-packages, dist-packages, dictionaries, hunspell]
-    file_extensions: [.csv, .doc, .eml, .htm, .html, .md, .rtf, .tsv, .txt, .xls, .xml]
-    max_file_size: 2097152
+    file_extensions: [.csv, .doc, .eml, .htm, .html, .md, .pdf, .rtf, .tsv, .txt, .xls, .xml]
+    max_file_size: 10485760
     action: report
 
   # Ignored on its own: only counts inside a sensitive subject or folder.
@@ -335,6 +335,6 @@ rules:
     enabled: true
     include_paths: []
     exclude_paths: [node_modules, vendor, site-packages, dist-packages, dictionaries, hunspell]
-    file_extensions: [.csv, .doc, .eml, .htm, .html, .md, .rtf, .tsv, .txt, .xls, .xml]
-    max_file_size: 2097152
+    file_extensions: [.csv, .doc, .eml, .htm, .html, .md, .pdf, .rtf, .tsv, .txt, .xls, .xml]
+    max_file_size: 10485760
     action: report

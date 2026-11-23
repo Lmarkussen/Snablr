@@ -34,7 +34,7 @@ func TestNorwegianSynonymFieldRoles(t *testing.T) {
 func TestNorwegianSynonymsHarvested(t *testing.T) {
 	cases := []struct {
 		name, text, value, identity string
-		verification               Verification
+		verification                Verification
 	}{
 		{"notat.txt", "Brukernavn: ola.nordmann\nKodeord: Vinter2025!\n", "Vinter2025!", "ola.nordmann", Confirmed},
 		{"konto.txt", "BrukerID: svc_skanner2\nPassord: Sommer-2024\n", "Sommer-2024", "svc_skanner2", Confirmed},

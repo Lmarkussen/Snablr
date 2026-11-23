@@ -25,6 +25,7 @@ import (
 	"snablr/internal/keyinspect"
 	"snablr/internal/legacyoffice"
 	"snablr/internal/metrics"
+	"snablr/internal/pdftext"
 	"snablr/internal/rules"
 	"snablr/internal/sccminspect"
 	"snablr/internal/sqliteinspect"
@@ -409,6 +410,14 @@ func (e *Engine) evaluateStandard(meta FileMetadata, content []byte, forceConten
 	evaluation.ContentRead = true
 	if e.opts.MaxReadBytes > 0 && int64(len(content)) > e.opts.MaxReadBytes {
 		content = content[:e.opts.MaxReadBytes]
+	}
+	// A PDF is inspected through its text: content rules, the harvester and
+	// the identity number check all read the extracted text. Encrypted and
+	// scanned (image-only) documents have none and keep their raw bytes.
+	if normalizeExtension(meta.Extension) == ".pdf" && pdftext.IsPDF(content) {
+		if text, err := pdftext.Extract(content); err == nil {
+			content = []byte(text)
+		}
 	}
 	keyMatchesBeforeHarvest := e.keyInspector.InspectContent(keyCandidate(meta), content)
 	harvestFailures, credentialFindings, harvested := e.harvestCredentialCandidatesWithOptions(meta, content, len(keyMatchesBeforeHarvest) > 0)

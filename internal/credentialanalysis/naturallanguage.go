@@ -147,7 +147,7 @@ func canonicalExpressionLabel(role FieldRole, label string) string {
 	switch role {
 	case FieldRolePassword:
 		switch {
-		case strings.Contains(lower, "passord"):
+		case strings.Contains(lower, "passord"), strings.Contains(lower, "kode"):
 			return "Passord"
 		case strings.Contains(lower, "passwd"):
 			return "Passwd"
@@ -184,7 +184,7 @@ func isCopulaConnector(connector string) bool {
 // credential vocabulary are returned untouched.
 func containsCredentialLabelWord(text string) bool {
 	lower := strings.ToLower(text)
-	for _, word := range []string{"passord", "password", "passwd", "pwd", "bruker", "user", "konto", "account", "domene", "domain", "login"} {
+	for _, word := range []string{"passord", "password", "passwd", "pwd", "kodeord", "kode", "hemmelighet", "bruker", "user", "konto", "account", "domene", "domain", "login"} {
 		if strings.Contains(lower, word) {
 			return true
 		}

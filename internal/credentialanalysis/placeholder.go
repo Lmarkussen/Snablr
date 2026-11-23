@@ -75,6 +75,13 @@ var templateTokenWords = map[string]struct{}{
 	"setme":          {},
 	"insert":         {},
 	"enter":          {},
+	// Norwegian: "ditt_passord", "DIN_KODE", "ENDRE_MEG", "ERSTATT_MEG".
+	"ditt":       {},
+	"din":        {},
+	"endremeg":   {},
+	"byttmeg":    {},
+	"erstatt":    {},
+	"erstattmeg": {},
 }
 
 // wholeValueTemplateWords are ambiguous template words that only mark a value as
@@ -83,6 +90,7 @@ var templateTokenWords = map[string]struct{}{
 var wholeValueTemplateWords = map[string]struct{}{
 	"example": {}, "sample": {}, "dummy": {}, "changeme": {}, "placeholder": {},
 	"template": {}, "replace_me": {}, "replace-me": {}, "yoursecret": {}, "yourpassword": {},
+	"eksempel": {}, "dittpassord": {}, "endre_meg": {}, "endre-meg": {},
 }
 
 // nonSecretLiterals are bare language/policy values that describe the absence of

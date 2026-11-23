@@ -1763,7 +1763,53 @@ func normalizeKey(key string) string {
 	}
 	key = builder.String()
 	key = strings.NewReplacer("-", "_", " ", "_", ".", "_").Replace(key)
-	return strings.Trim(key, "_")
+	return translateNorwegianKey(strings.Trim(key, "_"))
+}
+
+// norwegianKeyTokens maps Norwegian credential field words onto the tokens the
+// field semantics already know, so "kodeord", "pinkode", "hemmelighet" or
+// "api_nøkkel" are classified exactly like "password", "secret" or "api_key".
+var norwegianKeyTokens = map[string]string{
+	"kodeord": "passord", "kodeordet": "passord", "pinkode": "passord", "pinkoden": "passord",
+	"tilgangskode": "passord", "tilgangskoden": "passord", "adgangskode": "passord", "adgangskoden": "passord",
+	"sikkerhetskode": "passord", "engangskode": "passord", "engangspassord": "passord",
+	"alarmkode": "passord", "dørkode": "passord", "dorkode": "passord",
+	"hemmelighet": "secret", "hemmeligheten": "secret",
+	"nøkkel": "key", "nøkkelen": "key", "nokkel": "key",
+	"apinøkkel": "api_key", "apinokkel": "api_key", "tilgangsnøkkel": "access_key", "tilgangsnokkel": "access_key",
+	"brukerid": "bruker_id", "brukerident": "bruker_id", "påloggingsid": "påloggingsnavn",
+}
+
+// norwegianCodeSubjects make the generic word "kode" (code) a secret:
+// "pin_kode", "tilgangs-kode", "alarm kode".
+var norwegianCodeSubjects = map[string]struct{}{
+	"pin": {}, "tilgangs": {}, "tilgang": {}, "adgangs": {}, "adgang": {}, "sikkerhets": {},
+	"engangs": {}, "alarm": {}, "dør": {}, "dor": {},
+}
+
+func translateNorwegianKey(key string) string {
+	if key == "" || !strings.ContainsAny(key, "abcdefghijklmnopqrstuvwxyzæøå") {
+		return key
+	}
+	tokens := strings.Split(key, "_")
+	changed := false
+	for index, token := range tokens {
+		if replacement, ok := norwegianKeyTokens[token]; ok {
+			tokens[index] = replacement
+			changed = true
+			continue
+		}
+		if token == "kode" && index > 0 {
+			if _, ok := norwegianCodeSubjects[tokens[index-1]]; ok {
+				tokens[index] = "passord"
+				changed = true
+			}
+		}
+	}
+	if !changed {
+		return key
+	}
+	return strings.Join(tokens, "_")
 }
 
 func isSecretKey(key string) bool {

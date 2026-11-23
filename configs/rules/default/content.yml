@@ -13,7 +13,9 @@ rules:
     type: content
     # A compound/camel-case label such as AdminPassword, SvcPass or
     # Account1_Password still ends in a password token and must match.
-    pattern: '(?im)\b[A-Za-z0-9_.-]*(?:password|passord|passwd|pwd)\b\s*[:=]\s*["'']?[^\s"'';]{4,}'
+    # Norwegian synonyms (kodeord, pinkode, tilgangskode, ...) are spelled out:
+    # "kode" alone (postal, product, error codes) is never a password label.
+    pattern: '(?im)\b[A-Za-z0-9_.-]*(?:password|passord|passwd|pwd|kodeord|pin-?kode|tilgangskode|adgangskode|sikkerhetskode|engangskode|alarmkode)\b\s*[:=]\s*["'']?[^\s"'';]{4,}'
     case_sensitive: false
     severity: high
     tags: [credentials, passwords, remediation]

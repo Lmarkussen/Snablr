@@ -31,7 +31,7 @@ rules:
     name: Norwegian Password List Keywords
     description: Detect Norwegian password-list, user-password, and password-export filenames that strongly suggest stored credentials.
     type: filename
-    pattern: '(?i)(passord[-_ ]?liste|bruker[-_ ]?passord|passord[-_ ]?(?:dump|eksport|export|oversikt|samling|database)|(?:innlogging|palogging|pålogging)[-_ ]?(?:info|detaljer|liste|oversikt|opplysninger))'
+    pattern: '(?i)(passord[-_ ]?liste|bruker[-_ ]?passord|passord[-_ ]?(?:dump|eksport|export|oversikt|samling|database)|(?:innlogging|palogging|pålogging)[-_ ]?(?:info|detaljer|liste|oversikt|opplysninger)|brukere?(?:navn)?[-_ ]?og[-_ ]?passord|(?:kodeord|pin-?kode|tilgangskode|adgangskode|alarmkode)(?:r|ne)?[-_ ]?(?:liste|oversikt)|(?:pin-?koder|tilgangskoder|adgangskoder|alarmkoder)(?:[^a-zæøå]|$))'
     case_sensitive: false
     severity: high
     tags: [credentials, filenames, review, norwegian]
@@ -50,7 +50,7 @@ rules:
     name: Norwegian Credential Review Keywords
     description: Detect generic Norwegian login, username, and password file naming as supporting review material.
     type: filename
-    pattern: '(?i)(^|[^a-z0-9])(passord|brukernavn|kontonavn|innlogging|palogging|pålogging)([^a-z0-9]|$)'
+    pattern: '(?i)(^|[^a-z0-9])(passord|brukernavn|kontonavn|innlogging|palogging|pålogging|kodeord|pin-?kode|tilgangskode|adgangskode|hemmelig|hemmeligheter)([^a-z0-9]|$)'
     case_sensitive: false
     severity: medium
     tags: [credentials, filenames, review, norwegian]

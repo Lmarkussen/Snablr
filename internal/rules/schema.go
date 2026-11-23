@@ -49,6 +49,10 @@ const (
 	RuleTypeContent   RuleType = "content"
 	RuleTypeFilename  RuleType = "filename"
 	RuleTypeExtension RuleType = "extension"
+	// RuleTypePath matches each folder name on a file's path (never the file
+	// name itself). The outermost matching folder is reported once for all
+	// files below it.
+	RuleTypePath RuleType = "path"
 )
 
 type Severity string

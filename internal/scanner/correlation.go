@@ -215,6 +215,11 @@ func correlateGroup(meta FileMetadata, group []Finding) Finding {
 		score = directExploitConfidenceFloor
 		reasons = append(reasons, "directly exploitable artifact sets a high confidence floor")
 	}
+	if groupHasTag(group, tagAlwaysFlag) && score < directExploitConfidenceFloor {
+		correlationContribution += directExploitConfidenceFloor - score
+		score = directExploitConfidenceFloor
+		reasons = append(reasons, "special-category personal data sets a high confidence floor")
+	}
 	if score > 100 {
 		score = 100
 	}

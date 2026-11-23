@@ -117,7 +117,7 @@ func validateRule(rule *Rule) []ValidationIssue {
 
 func validRuleType(ruleType RuleType) bool {
 	switch ruleType {
-	case RuleTypeContent, RuleTypeFilename, RuleTypeExtension:
+	case RuleTypeContent, RuleTypeFilename, RuleTypeExtension, RuleTypePath:
 		return true
 	default:
 		return false

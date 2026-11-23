@@ -284,6 +284,9 @@ func matchReason(rule rules.Rule, match string, meta FileMetadata) string {
 	case rules.RuleTypeExtension:
 		surface = "file extension"
 		context = "matched an extension-based heuristic covered by the rule"
+	case rules.RuleTypePath:
+		surface = "folder name"
+		context = "matched a sensitive folder pattern covered by the rule"
 	}
 
 	reason := strings.TrimSpace(rule.Description)
@@ -321,6 +324,8 @@ func signalTypeForRule(ruleType rules.RuleType) string {
 		return "extension"
 	case rules.RuleTypeFilename:
 		return "filename"
+	case rules.RuleTypePath:
+		return "path"
 	default:
 		return "metadata"
 	}
@@ -343,6 +348,11 @@ func signalReasonForRule(rule rules.Rule, match string) string {
 			return `extension rule matched "` + match + `" for ` + reason
 		}
 		return "extension rule matched for " + reason
+	case rules.RuleTypePath:
+		if match != "" {
+			return `folder rule matched "` + match + `" for ` + reason
+		}
+		return "folder rule matched for " + reason
 	default:
 		if match != "" {
 			return `filename rule matched "` + match + `" for ` + reason

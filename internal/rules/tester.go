@@ -131,6 +131,8 @@ func newTestManager(files []RuleFile) (*Manager, []ValidationIssue) {
 			manager.filenameRules = append(manager.filenameRules, rule)
 		case RuleTypeExtension:
 			manager.extensionRules = append(manager.extensionRules, rule)
+		case RuleTypePath:
+			manager.pathRules = append(manager.pathRules, rule)
 		}
 		if rule.Action == ActionSkip {
 			manager.skipRules = append(manager.skipRules, rule)

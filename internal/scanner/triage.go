@@ -75,6 +75,15 @@ func isWeakReviewFinding(f Finding) bool {
 }
 
 func hasStrongEvidence(f Finding) bool {
+	// Special-category personal data that a rule marks always-flag (a child
+	// welfare or psychiatry folder, a case document) is actionable by itself;
+	// a file that only mentions such a subject is review material.
+	if hasAlwaysFlagTag(f) {
+		return true
+	}
+	if isSensitiveTopicOnly(f) {
+		return false
+	}
 	if needsDecryptionFirst(f) {
 		return false
 	}

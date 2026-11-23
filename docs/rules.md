@@ -206,6 +206,13 @@ digits are correct and its date is real. Then:
 - numbers in a file about a sensitive subject or in a sensitive folder make
   the file a critical case file.
 
+### PDF documents
+
+PDF text is extracted before content rules, the credential harvester and the
+identity number check run, so `.pdf` in a content rule's `file_extensions`
+means the document text. Encrypted PDFs and scanned pages without a text layer
+have no text and are matched by name and folder only.
+
 ## Action Semantics
 
 ### `report`

@@ -28,7 +28,7 @@ rules:
     # modern formats above. Extension parity only: severity, expression, and
     # classification are unchanged. Legacy .ppt extraction is deferred, so .ppt
     # is intentionally absent.
-    file_extensions: [.conf, .config, .doc, .env, .ini, .json, .properties, .ps1, .py, .sh, .txt, .xls, .xml, .yaml, .yml]
+    file_extensions: [.conf, .config, .doc, .env, .ini, .json, .pdf, .properties, .ps1, .py, .sh, .txt, .xls, .xml, .yaml, .yml]
     max_file_size: 524288
     action: report
 
@@ -65,7 +65,7 @@ rules:
     enabled: true
     include_paths: []
     exclude_paths: [node_modules, vendor, cache, temp, tmp, winsxs]
-    file_extensions: [.bat, .cmd, .conf, .config, .env, .ini, .log, .md, .ps1, .py, .sh, .txt, .xml, .yaml, .yml]
+    file_extensions: [.bat, .cmd, .conf, .config, .env, .ini, .log, .md, .pdf, .ps1, .py, .sh, .txt, .xml, .yaml, .yml]
     max_file_size: 262144
     action: report
 
@@ -89,7 +89,7 @@ rules:
     enabled: true
     include_paths: []
     exclude_paths: [node_modules, vendor, cache, temp, tmp, winsxs]
-    file_extensions: [.conf, .env, .ini, .log, .md, .txt, .yaml, .yml]
+    file_extensions: [.conf, .env, .ini, .log, .md, .pdf, .txt, .yaml, .yml]
     max_file_size: 262144
     action: report
 
@@ -112,7 +112,7 @@ rules:
     enabled: true
     include_paths: []
     exclude_paths: [node_modules, vendor, cache, temp, tmp, winsxs]
-    file_extensions: [.log, .md, .txt]
+    file_extensions: [.log, .md, .pdf, .txt]
     max_file_size: 262144
     action: report
 

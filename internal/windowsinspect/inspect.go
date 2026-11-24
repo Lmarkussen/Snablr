@@ -63,10 +63,11 @@ func (Inspector) InspectContent(candidate Candidate, content []byte) []Match {
 	if decoded == "" {
 		return nil
 	}
+	raw := textdecode.EvidenceText(content, decoded)
 	if strings.EqualFold(candidate.Extension, ".reg") || looksLikeRegistryExport(decoded) {
-		return inspectRegistry(decoded, string(content))
+		return inspectRegistry(decoded, raw)
 	}
-	return inspectXML(decoded, string(content))
+	return inspectXML(decoded, raw)
 }
 
 func inspectXML(text, raw string) []Match {

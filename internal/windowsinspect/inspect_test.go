@@ -71,6 +71,32 @@ func TestInspectUTF16AndContentEligibility(t *testing.T) {
 	}
 }
 
+// Registry Editor writes UTF-16LE exports; the evidence must be the decoded
+// text, not the raw bytes with a NUL after every character.
+func TestInspectUTF16EvidenceIsDecoded(t *testing.T) {
+	cases := []struct {
+		name, ext, text string
+	}{
+		{"export.reg", ".reg", "Windows Registry Editor Version 5.00\r\n\r\n[HKEY_CURRENT_USER\\Software\\Synthetic]\r\n\"SiteCode\"=\"ABC\"\r\n"},
+		{"unattend.xml", ".xml", `<unattend><settings><component name="x"/></settings></unattend>`},
+	}
+	for _, tc := range cases {
+		encoded := append([]byte{0xFF, 0xFE}, utf16Bytes(tc.text, binary.LittleEndian)...)
+		got := New().InspectContent(Candidate{Name: tc.name, Extension: tc.ext, Size: int64(len(encoded))}, encoded)
+		if len(got) != 1 {
+			t.Fatalf("%s: expected one match, got %#v", tc.name, got)
+		}
+		for field, value := range map[string]string{"MatchedText": got[0].MatchedText, "Snippet": got[0].Snippet, "Context": got[0].Context} {
+			if strings.ContainsRune(value, 0) || strings.ContainsRune(value, '�') || strings.HasPrefix(value, "\xFF\xFE") {
+				t.Fatalf("%s: %s kept the raw UTF-16 bytes: %q", tc.name, field, value)
+			}
+			if !strings.Contains(value, "Synthetic") && !strings.Contains(value, "<unattend>") {
+				t.Fatalf("%s: %s lost the decoded text: %q", tc.name, field, value)
+			}
+		}
+	}
+}
+
 func utf16Bytes(text string, order binary.ByteOrder) []byte {
 	values := utf16.Encode([]rune(text))
 	result := make([]byte, len(values)*2)

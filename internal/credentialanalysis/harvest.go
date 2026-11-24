@@ -1398,7 +1398,7 @@ func harvestCommandPairs(text string, add func(Candidate)) {
 				tokenIndex++
 			}
 			value = strings.TrimSpace(value)
-			if value == "" || looksReferenceOrTemplate(value) || looksCommandPlaceholder(value) {
+			if value == "" || looksReferenceOrTemplate(value) || looksCommandPlaceholder(value) || looksCommandProseWord(value) {
 				continue
 			}
 			if role == "identity" {
@@ -1420,6 +1420,23 @@ func looksCommandPlaceholder(value string) bool {
 		return true
 	default:
 		return strings.HasPrefix(strings.TrimSpace(value), "<") && strings.HasSuffix(strings.TrimSpace(value), ">")
+	}
+}
+
+// looksCommandProseWord reports words that follow a switch name in
+// documentation prose rather than in a command: "use the -Username and
+// -Password parameters" names the switches, it does not pass "and" and
+// "parameters" as values.
+func looksCommandProseWord(value string) bool {
+	switch strings.ToLower(strings.TrimSpace(strings.TrimRight(value, ".,;:!?)"))) {
+	case "and", "or", "the", "a", "an", "to", "of", "for", "with", "is", "are", "as", "in", "on", "if", "then",
+		"og", "eller", "med", "til",
+		"parameter", "parameters", "parametere", "parameterne", "argument", "arguments", "argumenter",
+		"option", "options", "switch", "switches", "flag", "flags", "field", "fields", "property", "properties",
+		"value", "values", "verdi", "verdien", "felt", "feltet":
+		return true
+	default:
+		return false
 	}
 }
 

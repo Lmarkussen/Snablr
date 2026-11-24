@@ -62,7 +62,7 @@ func (Inspector) InspectContent(candidate Candidate, content []byte) []Match {
 	if text == "" {
 		return nil
 	}
-	raw := string(content)
+	raw := textdecode.EvidenceText(content, text)
 	trimmed := strings.TrimSpace(text)
 	if strings.HasPrefix(trimmed, "{") || strings.EqualFold(candidate.Extension, ".json") {
 		return inspectJSON(trimmed, raw)

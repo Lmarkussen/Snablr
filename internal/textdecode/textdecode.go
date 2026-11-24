@@ -22,6 +22,17 @@ func Normalize(content []byte) string {
 	return text
 }
 
+// EvidenceText returns the text to keep as evidence for content that decoded
+// to decoded. UTF-8 content is kept byte for byte; UTF-16 or single-byte
+// encoded content (which is not valid UTF-8 or contains NUL bytes) is replaced
+// by its decoded text so evidence never carries the raw encoding.
+func EvidenceText(content []byte, decoded string) string {
+	if decoded == "" || (utf8.Valid(content) && bytes.IndexByte(content, 0x00) < 0) {
+		return string(content)
+	}
+	return decoded
+}
+
 func Decode(content []byte) (string, bool) {
 	if len(content) == 0 {
 		return "", false

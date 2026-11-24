@@ -128,3 +128,22 @@ func mustEncodeSingleByte(t *testing.T, encoding *charmap.Charmap, value string)
 	}
 	return out
 }
+
+func TestEvidenceTextKeepsUTF8AndDecodesOtherEncodings(t *testing.T) {
+	utf8Content := []byte("\xEF\xBB\xBFline one\r\nline two æøå\r\n")
+	if got := EvidenceText(utf8Content, Normalize(utf8Content)); got != string(utf8Content) {
+		t.Fatalf("UTF-8 evidence was changed: %q", got)
+	}
+	utf16Content := []byte{0xFF, 0xFE, 'a', 0, '=', 0, 'b', 0, '\r', 0, '\n', 0}
+	if got := EvidenceText(utf16Content, Normalize(utf16Content)); got != "a=b\n" {
+		t.Fatalf("UTF-16 evidence was not decoded: %q", got)
+	}
+	cp1252 := []byte("passord=bl\xe5b\xe6r\n")
+	if got := EvidenceText(cp1252, Normalize(cp1252)); got != "passord=blåbær\n" {
+		t.Fatalf("single-byte evidence was not decoded: %q", got)
+	}
+	binary := []byte{0x00, 0x01, 0xFF}
+	if got := EvidenceText(binary, ""); got != string(binary) {
+		t.Fatalf("undecodable content must stay as is: %q", got)
+	}
+}

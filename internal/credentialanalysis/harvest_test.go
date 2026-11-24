@@ -280,6 +280,37 @@ func TestHarvestCommandLinesDoNotCrossPairOrConfirmPlaceholders(t *testing.T) {
 	}
 }
 
+// Documentation names switches in prose ("use the -Username and -Password
+// parameters"); the words after them are not credential values.
+func TestHarvestCommandSwitchesInProseAreNotCredentials(t *testing.T) {
+	prose := []string{
+		"Use the -Username and -Password parameters",
+		"# Specify -User and -Password parameters to connect.",
+		"Pass --user and --password arguments, or use a credential file.",
+		"Bruk -User og -Password parameterne",
+	}
+	for _, line := range prose {
+		for _, path := range []string{"notes.txt", "deploy.ps1", "README.md"} {
+			for _, candidate := range Harvest(HarvestInput{Content: []byte(line + "\n"), Path: path}) {
+				if candidate.Verification == Confirmed {
+					t.Errorf("%s %q: prose became a confirmed credential: %#v", path, line, candidate)
+				}
+			}
+		}
+	}
+	commands := strings.Join([]string{
+		"Connect-Thing -Username svc-deploy -Password Synthetic#492!",
+		"tool --user Notus482 --password ExamplePass!42",
+		`Invoke-Job -User "domain user" -Password "Example Pass 482!"`,
+	}, "\n")
+	got := Harvest(HarvestInput{Content: []byte(commands), Path: "deploy.ps1"})
+	for _, want := range [][2]string{{"svc-deploy", "Synthetic#492!"}, {"Notus482", "ExamplePass!42"}, {"domain user", "Example Pass 482!"}} {
+		if !hasIdentityValue(got, Confirmed, want[0], want[1]) {
+			t.Errorf("missing command pair %q/%q: %#v", want[0], want[1], got)
+		}
+	}
+}
+
 func TestHarvestStructuredAccountNameAlias(t *testing.T) {
 	for _, item := range []struct {
 		path, content, identity, password string

@@ -1,6 +1,10 @@
 package sccminspect
 
-import "testing"
+import (
+	"strings"
+	"testing"
+	"unicode/utf16"
+)
 
 func TestInspectScopedJSONRecords(t *testing.T) {
 	content := []byte(`{"records":[{"sccmType":"client","siteCode":"ABC","managementPoints":["https://mp-a","https://mp-b"]},{"sccmType":"deployment","packageId":"PKG001","collectionId":"COL001"}]}`)
@@ -39,5 +43,22 @@ func TestRejectMalformedAndInvalidSiteCodes(t *testing.T) {
 	malformed := []byte(`<SCCMClient><SiteCode>ABC</SiteCode>`)
 	if got := New().InspectContent(Candidate{Name: "sccm.xml", Extension: ".xml", Size: int64(len(malformed))}, malformed); len(got) != 0 {
 		t.Fatalf("malformed SCCM XML was accepted: %#v", got)
+	}
+}
+
+func TestInspectUTF16EvidenceIsDecoded(t *testing.T) {
+	text := "[SCCM.Client]\r\nSiteCode=ABC\r\nManagementPoint=mp-a\r\n"
+	encoded := []byte{0xFF, 0xFE}
+	for _, unit := range utf16.Encode([]rune(text)) {
+		encoded = append(encoded, byte(unit), byte(unit>>8))
+	}
+	got := New().InspectContent(Candidate{Name: "client.ini", Extension: ".ini", Size: int64(len(encoded))}, encoded)
+	if len(got) == 0 {
+		t.Fatal("UTF-16 SCCM INI was not recognized")
+	}
+	for _, match := range got {
+		if strings.ContainsRune(match.MatchedText, 0) || strings.ContainsRune(match.Context, 0) || !strings.Contains(match.MatchedText, "SiteCode=ABC") {
+			t.Fatalf("evidence kept the raw UTF-16 bytes: %q", match.MatchedText)
+		}
 	}
 }

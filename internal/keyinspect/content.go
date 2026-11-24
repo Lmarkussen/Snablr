@@ -31,7 +31,7 @@ func (Inspector) InspectContent(candidate Candidate, content []byte) []Match {
 	}
 	lineNumber := lineForHeader(text, header)
 	snippet := header
-	context := limitText(text, 320)
+	context := limitText(keyContext(text, header), 320)
 
 	validationBasis := "validated_private_key_header"
 	match := Match{
@@ -93,6 +93,24 @@ func lineForHeader(text, header string) int {
 		return 0
 	}
 	return 1 + strings.Count(text[:index], "\n")
+}
+
+// keyContext returns the text from the key header on, ending after the
+// matching END line when there is one. A key embedded later in a file (a
+// script, a config or a program binary) is then shown instead of the start
+// of the file.
+func keyContext(text, header string) string {
+	index := strings.Index(text, header)
+	if index < 0 {
+		return text
+	}
+	text = text[index:]
+	if end := strings.Index(text, "-----END "); end >= 0 {
+		if close := strings.Index(text[end+len("-----END "):], "-----"); close >= 0 {
+			text = text[:end+len("-----END ")+close+len("-----")]
+		}
+	}
+	return text
 }
 
 func limitText(text string, max int) string {

@@ -312,6 +312,10 @@ func harvest(input HarvestInput, report *harvestReport) []Candidate {
 	if !input.SkipPrivateKeys {
 		addPrivateKeyCandidates(textContent, add)
 	}
+	harvestDeveloperCredentialFiles(input.Path, textContent, add)
+	if ext == ".php" || ext == ".inc" || ext == ".phtml" {
+		harvestPHPDefines(textContent, add)
+	}
 	normalizedContent := []byte(textContent)
 	structured := false
 	if strings.HasPrefix(strings.TrimSpace(textContent), "{") || strings.HasPrefix(strings.TrimSpace(textContent), "[") {
@@ -324,6 +328,7 @@ func harvest(input HarvestInput, report *harvestReport) []Candidate {
 				return out
 			}
 			harvestJSON(value, add)
+			harvestDockerAuths(value, add)
 			structured = true
 		}
 	}
@@ -1390,11 +1395,23 @@ func harvestCommandPairs(text string, add func(Candidate)) {
 			continue
 		}
 		tokens := commandTokens(line)
+		mysql := isMySQLCommand(tokens)
 		var identities, passwords []string
 		for tokenIndex := 0; tokenIndex < len(tokens); tokenIndex++ {
 			token := tokens[tokenIndex]
 			lower := strings.ToLower(token)
 			role, inlineValue := commandSwitch(lower, token)
+			if mysql {
+				mysqlRole, mysqlValue, handled := mysqlSwitch(token)
+				if handled && mysqlValue == "" {
+					// A bare -p / --password makes the client prompt; the next
+					// word is a database name, never the password.
+					continue
+				}
+				if handled {
+					role, inlineValue = mysqlRole, mysqlValue
+				}
+			}
 			if role == "" {
 				continue
 			}
@@ -1476,6 +1493,41 @@ func commandSwitch(lower, original string) (string, string) {
 		}
 	}
 	return "", ""
+}
+
+var mysqlClients = map[string]struct{}{
+	"mysql": {}, "mysqldump": {}, "mysqladmin": {}, "mysqlimport": {}, "mysqlcheck": {}, "mysqlshow": {}, "mysqlpump": {},
+	"mariadb": {}, "mariadb-dump": {}, "mariadb-admin": {}, "mariadb-import": {}, "mariadb-check": {}, "mariadb-show": {},
+}
+
+// isMySQLCommand reports whether a command line runs a MySQL or MariaDB
+// client, whose short options take their value attached ("-pSecret").
+func isMySQLCommand(tokens []string) bool {
+	for _, token := range tokens {
+		name := strings.ToLower(token)
+		if slash := strings.LastIndexAny(name, `/\`); slash >= 0 {
+			name = name[slash+1:]
+		}
+		if _, ok := mysqlClients[strings.TrimSuffix(name, ".exe")]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+// mysqlSwitch reads the MySQL client account options. "-pSecret" and
+// "-uname" carry their value attached; a bare "-p" or "--password" means the
+// client prompts, which is reported as handled with no value.
+func mysqlSwitch(token string) (role, value string, handled bool) {
+	switch {
+	case token == "-p" || strings.EqualFold(token, "--password"):
+		return "password", "", true
+	case strings.HasPrefix(token, "-p") && !strings.HasPrefix(token, "--"):
+		return "password", token[2:], true
+	case strings.HasPrefix(token, "-u") && len(token) > 2 && !strings.HasPrefix(token, "--"):
+		return "identity", token[2:], true
+	}
+	return "", "", false
 }
 
 func commandTokens(line string) []string {

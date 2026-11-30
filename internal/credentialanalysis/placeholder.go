@@ -91,6 +91,8 @@ var wholeValueTemplateWords = map[string]struct{}{
 	"example": {}, "sample": {}, "dummy": {}, "changeme": {}, "placeholder": {},
 	"template": {}, "replace_me": {}, "replace-me": {}, "yoursecret": {}, "yourpassword": {},
 	"eksempel": {}, "dittpassord": {}, "endre_meg": {}, "endre-meg": {},
+	// WordPress wp-config-sample.php values.
+	"username_here": {}, "password_here": {}, "database_name_here": {}, "put your unique phrase here": {},
 }
 
 // nonSecretLiterals are bare language/policy values that describe the absence of

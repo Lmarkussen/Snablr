@@ -370,12 +370,12 @@ rules:
     action: report
 
   # Review: remote-access client configuration commonly stores saved connections and
-  # encrypted or encoded passwords (mRemoteNG, RDCMan, WinSCP, FileZilla, RDP).
+  # encrypted or encoded passwords (mRemoteNG, RDCMan, WinSCP, MobaXterm, FileZilla, RDP).
   - id: filename.remote_access_client_configs
     name: Remote Access Client Configurations
-    description: Report mRemoteNG, RDCMan, WinSCP, FileZilla and RDP connection files.
+    description: Report mRemoteNG, RDCMan, WinSCP, MobaXterm, FileZilla and RDP connection files.
     type: filename
-    pattern: '(?i)(^confcons\.xml$|\.rdg$|^winscp\.ini$|^sitemanager\.xml$|^recentservers\.xml$|^filezilla\.xml$|\.rdp$)'
+    pattern: '(?i)(^confcons\.xml$|\.rdg$|^winscp\.ini$|^mobaxterm\.ini$|^sitemanager\.xml$|^recentservers\.xml$|^filezilla\.xml$|\.rdp$)'
     case_sensitive: false
     severity: medium
     explanation: Remote-access client configuration files list target hosts and accounts and often store saved passwords protected only by a static or user-bound key.

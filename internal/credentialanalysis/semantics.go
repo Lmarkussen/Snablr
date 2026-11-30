@@ -163,6 +163,8 @@ func ProtectedCredentialStore(path string) string {
 		return "RDP connection file"
 	case name == "ultravnc.ini":
 		return "UltraVNC"
+	case name == "mobaxterm.ini":
+		return "MobaXterm"
 	default:
 		return ""
 	}

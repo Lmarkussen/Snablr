@@ -341,6 +341,9 @@ func harvest(input HarvestInput, report *harvestReport) []Candidate {
 	}
 	harvestDeveloperCredentialFiles(input.Path, textContent, add)
 	harvestProviderTokens(textContent, add)
+	if ext == ".txt" {
+		harvestLabelledPairLines(input.Path, textContent, add)
+	}
 	if ext == ".php" || ext == ".inc" || ext == ".phtml" {
 		harvestPHPDefines(textContent, add)
 	}
@@ -390,6 +393,10 @@ func harvest(input HarvestInput, report *harvestReport) []Candidate {
 			// header-mapped credentials correlate per row and never across rows.
 			if ext == ".csv" || ext == ".tsv" {
 				if rendered := delimitedRecordText(textContent); rendered != "" {
+					harvestLines(rendered, add)
+				}
+			} else if ext == ".txt" {
+				if rendered := delimitedHeaderRecordText(textContent); rendered != "" {
 					harvestLines(rendered, add)
 				}
 			}

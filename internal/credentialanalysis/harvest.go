@@ -166,8 +166,35 @@ type InspectionNote struct {
 // can distinguish "could not read" from "read but could not inspect".
 func HarvestWithReport(input HarvestInput) ([]Candidate, []InspectionNote) {
 	report := &harvestReport{}
-	candidates := harvest(input, report)
+	candidates := withoutReviewCopiesOfConfirmed(harvest(input, report))
 	return candidates, report.notes
+}
+
+// withoutReviewCopiesOfConfirmed drops a review candidate when the same file
+// also yields the identical credential (type, domain, account and value) as
+// confirmed. Two parsers can reach one value (a provider token is recognised
+// by its format and again as a generic TOKEN= field); the stored record must
+// keep the confirmed reading whichever parser ran last.
+func withoutReviewCopiesOfConfirmed(candidates []Candidate) []Candidate {
+	confirmed := make(map[string]struct{})
+	for _, candidate := range candidates {
+		if candidate.Verification == Confirmed {
+			confirmed[candidateKey(candidate)] = struct{}{}
+		}
+	}
+	if len(confirmed) == 0 {
+		return candidates
+	}
+	kept := candidates[:0]
+	for _, candidate := range candidates {
+		if candidate.Verification != Confirmed {
+			if _, ok := confirmed[candidateKey(candidate)]; ok {
+				continue
+			}
+		}
+		kept = append(kept, candidate)
+	}
+	return kept
 }
 
 type harvestReport struct {
@@ -313,6 +340,7 @@ func harvest(input HarvestInput, report *harvestReport) []Candidate {
 		addPrivateKeyCandidates(textContent, add)
 	}
 	harvestDeveloperCredentialFiles(input.Path, textContent, add)
+	harvestProviderTokens(textContent, add)
 	if ext == ".php" || ext == ".inc" || ext == ".phtml" {
 		harvestPHPDefines(textContent, add)
 	}

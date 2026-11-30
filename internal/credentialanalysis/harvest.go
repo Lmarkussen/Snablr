@@ -341,6 +341,7 @@ func harvest(input HarvestInput, report *harvestReport) []Candidate {
 	}
 	harvestDeveloperCredentialFiles(input.Path, textContent, add)
 	harvestProviderTokens(textContent, add)
+	harvestCiscoConfig(textContent, add)
 	if ext == ".txt" {
 		harvestLabelledPairLines(input.Path, textContent, add)
 	}

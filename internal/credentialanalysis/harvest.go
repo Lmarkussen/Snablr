@@ -1054,7 +1054,13 @@ func isSecretElement(name string) bool {
 	return isSecretKey(name)
 }
 
-var assignmentPattern = regexp.MustCompile(`(?im)^\s*([\p{L}][\p{L}\p{N}_. -]{0,63})\s*(?:[:=])\s*(?:["']([^"']*)["']|([^#;\r\n]*))\s*$`)
+// assignmentPattern matches one "key = value" line. An unquoted value stops at
+// a comment or separator character, except that "#" and ";" between two
+// non-space characters belong to the value: Windows INI files (MDT
+// Bootstrap.ini, CustomSettings.ini) have no inline comments, so
+// "UserPassword=Abc#49" holds the password "Abc#49". A "#" or ";" next to
+// whitespace or at either end of the value still ends the line's value.
+var assignmentPattern = regexp.MustCompile(`(?im)^\s*([\p{L}][\p{L}\p{N}_. -]{0,63})\s*(?:[:=])\s*(?:["']([^"']*)["']|([^#;\r\n]*(?:[^\s#;][#;]+[^\s#;][^#;\r\n]*)*))\s*$`)
 var inlinePairPattern = regexp.MustCompile(`(?is)["']?(username|user|userid|login|account|brukernavn|bruker|kontonavn|konto)["']?\s*[:=]\s*["']([^"']+)["']\s*[,}]\s*["']?(password|passwd|pwd|passord)["']?\s*[:=]\s*["']([^"']+)["']`)
 
 func harvestInlinePairs(text string, add func(Candidate)) {

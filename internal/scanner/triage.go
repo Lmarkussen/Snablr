@@ -193,6 +193,10 @@ func isValidatedArtifactIdentityOnly(f Finding) bool {
 		// that decrypts; group memberships and values that do not decrypt
 		// are review material.
 		return !gppCarriesConfirmedCredential(f)
+	case ruleID == "windowsinspect.registry_export.structured":
+		// Any Registry Editor export is structurally valid; it is actionable
+		// only for a credential recovered from its values.
+		return !carriesConfirmedCredential(f)
 	case ruleID == "windowsinspect.unattend.structured":
 		// An unattend file is actionable for the credentials it carries;
 		// templates and files Windows setup has scrubbed carry none.
@@ -251,6 +255,12 @@ func unattendTextCarriesCredential(path, text string) bool {
 // gppCarriesConfirmedCredential reports whether a Group Policy Preferences
 // document holds a cpassword that decrypts to a credential.
 func gppCarriesConfirmedCredential(f Finding) bool {
+	return carriesConfirmedCredential(f)
+}
+
+// carriesConfirmedCredential reports whether the harvester confirms a
+// credential in the finding's matched document text.
+func carriesConfirmedCredential(f Finding) bool {
 	for _, candidate := range credentialanalysis.Harvest(credentialanalysis.HarvestInput{Content: []byte(f.MatchedText), Path: f.FilePath}) {
 		if candidate.Verification == credentialanalysis.Confirmed {
 			return true

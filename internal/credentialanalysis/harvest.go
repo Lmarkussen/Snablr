@@ -332,6 +332,7 @@ func harvest(input HarvestInput, report *harvestReport) []Candidate {
 	}
 	if isRegistryExport(textContent) {
 		harvestRegistryRemoteStores(textContent, add)
+		harvestLines(registryAssignmentText(textContent), add)
 	}
 	if strings.TrimSpace(textContent) == "" {
 		return out

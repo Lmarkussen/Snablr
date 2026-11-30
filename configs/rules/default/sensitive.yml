@@ -322,9 +322,14 @@ rules:
     description: Detect person and case fields (fødselsnummer, the child's or patient's name, case number) that make a document about a sensitive subject a case file.
     type: content
     # A label counts only with a value after it (blank forms and UI strings
-    # such as "Fødselsnummer:" alone do not); a header row needs table
-    # separators, never the ", " of a prose list.
-    pattern: '(?m)(?:^|[^\p{L}])(?:fødselsnummer|fødselsnr\.?|fødselsdato|født|personnummer|personnr\.?|fnr\.?|f\.nr\.?|d-nummer|barnets navn|navn på barnet|elevens navn|pasientens navn|klientens navn|brukerens navn|saksnummer|saksnr\.?|journalnummer|journalnr\.?|pasient-?id|klient-?id|diagnose)[ \t]*[:=][ \t]*[\p{L}\p{N}]|(?:^|[;\t|,])[ \t]*"?(?:fødselsnummer|personnummer|fnr)"?[ \t]*[;\t|]|(?:^|,)"?(?:fødselsnummer|personnummer|fnr)"?,[^\s,]'
+    # such as "Fødselsnummer:" alone do not). Inside a sentence a number
+    # label needs a digit ("angir normalt fødselsdato: dag, måned og år" is
+    # prose); at the start of a line or after punctuation or markup any value
+    # counts, so masked values ("Fødselsnummer: skjermet") still do. A header
+    # row needs table separators, never the ", " of a prose list, and the
+    # column within the first twelve cells of its line (not deep in a keyword
+    # list).
+    pattern: '(?m)(?:^|[^\p{L}])(?:fødselsnummer|fødselsnr\.?|fødselsdato|født|personnummer|personnr\.?|fnr\.?|f\.nr\.?|d-nummer|saksnummer|saksnr\.?|journalnummer|journalnr\.?)[ \t]*[:=][ \t]*\p{N}|(?:^|[^\p{L}\p{N} \t])[ \t]*(?:fødselsnummer|fødselsnr\.?|fødselsdato|født|personnummer|personnr\.?|fnr\.?|f\.nr\.?|d-nummer|saksnummer|saksnr\.?|journalnummer|journalnr\.?)[ \t]*[:=][ \t]*[\p{L}\p{N}]|(?:^|[^\p{L}])(?:barnets navn|navn på barnet|elevens navn|pasientens navn|klientens navn|brukerens navn|pasient-?id|klient-?id|diagnose)[ \t]*[:=][ \t]*[\p{L}\p{N}]|^(?:[^;\t|\n]{0,80}[;\t|,]){0,11}[ \t]*"?(?:fødselsnummer|personnummer|fnr)"?[ \t]*[;\t|]|^(?:[^,\n]{0,80},){0,11}"?(?:fødselsnummer|personnummer|fnr)"?,[^\s,]'
     case_sensitive: false
     severity: low
     confidence: medium

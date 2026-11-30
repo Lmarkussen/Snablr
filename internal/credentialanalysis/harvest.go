@@ -330,6 +330,9 @@ func harvest(input HarvestInput, report *harvestReport) []Candidate {
 	if protectedStore == "UltraVNC" {
 		harvestUltraVNCIni(textContent, add)
 	}
+	if protectedStore == "MobaXterm" {
+		harvestMobaXtermIni(textContent, add)
+	}
 	if isRegistryExport(textContent) {
 		harvestRegistryRemoteStores(textContent, add)
 		harvestLines(registryAssignmentText(textContent), add)

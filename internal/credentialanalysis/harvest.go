@@ -359,7 +359,9 @@ func harvest(input HarvestInput, report *harvestReport) []Candidate {
 			if isLocalizationResource(value) {
 				return out
 			}
-			harvestJSON(value, add)
+			if !harvestAzureTokenCache(input.Path, value, add) {
+				harvestJSON(value, add)
+			}
 			harvestDockerAuths(value, add)
 			structured = true
 		}

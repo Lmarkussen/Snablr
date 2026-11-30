@@ -131,6 +131,50 @@ rules:
     max_file_size: 0
     action: report
 
+  # High value: Veeam backup files hold full images of the backed-up machines (often domain
+  # controllers and database servers), and Veeam configuration backups hold the credentials
+  # Veeam uses, recoverable when the backup is not password protected. Reported by name;
+  # content is not read.
+  - id: extension.veeam_backup_files
+    name: Veeam Backup Files
+    description: Report Veeam full, incremental and reverse-incremental backups and Veeam configuration backups.
+    type: extension
+    pattern: '^(\.vbk|\.vib|\.vrb|\.bco)$'
+    case_sensitive: false
+    severity: high
+    confidence: high
+    explanation: A Veeam backup can be restored or mounted offline to extract local SAM, SYSTEM and NTDS data from the imaged machines, and a configuration backup without a password exposes the credentials stored in Veeam.
+    remediation: Keep Veeam repositories and configuration backups off general file shares, restrict them to backup administrators, encrypt configuration backups, and treat credentials on the backed-up systems as exposed.
+    tags: [backups, veeam, offline-extraction, extensions]
+    category: backup-exposure
+    enabled: true
+    include_paths: []
+    exclude_paths: [cache, temp, tmp]
+    file_extensions: []
+    max_file_size: 0
+    action: report
+
+  # Review: Veeam backup metadata lists the machines and restore points of a backup chain;
+  # the backups themselves sit next to it.
+  - id: extension.veeam_backup_metadata
+    name: Veeam Backup Metadata
+    description: Report Veeam backup chain metadata files.
+    type: extension
+    pattern: '^(\.vbm)$'
+    case_sensitive: false
+    severity: medium
+    confidence: high
+    explanation: Veeam backup metadata names the backed-up machines and restore points and marks the location of a backup repository.
+    remediation: Keep Veeam repositories off general file shares and restrict them to backup administrators.
+    tags: [backups, veeam, extensions]
+    category: backup-exposure
+    enabled: true
+    include_paths: []
+    exclude_paths: [cache, temp, tmp]
+    file_extensions: []
+    max_file_size: 0
+    action: report
+
   # Review: optical and raw disk images are usually installation media, but deployment
   # and boot media can embed task-sequence or answer-file credentials.
   - id: extension.optical_disk_images

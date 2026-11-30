@@ -129,7 +129,8 @@ func isDirectExploitArtifact(f Finding) bool {
 		"filename.windows_hive_backup_artifacts",
 		"filename.kerberos_ticket_artifacts",
 		"filename.memory_dump_artifacts",
-		"extension.virtual_disk_and_memory_images":
+		"extension.virtual_disk_and_memory_images",
+		"extension.veeam_backup_files":
 		return true
 	default:
 		return false

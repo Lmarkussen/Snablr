@@ -9,8 +9,8 @@ import (
 
 // Password notes often list one account per line as "<system>: <user> / <password>":
 //
-//	vCenter: administrator@vsphere.local / S3cret!
-//	firewall admin: fwadmin / Fw#2024
+//	ESXi host: root / S3cret!
+//	switch core: netadmin / Sw#2024
 //
 // The label names a system, not a field, so the assignment grammar cannot
 // read it. The shape is accepted only with credential context: a credential

@@ -100,8 +100,10 @@ rules:
     type: content
     # The separator is limited to spaces/tabs so a bare keyword on one line can
     # never pair with an unrelated token on the next line (for example a
-    # dictionary or wordlist entry).
-    pattern: '(?im)\b(password|passord)\b(?:[ \t]+is[ \t]+|[ \t]*[:=][ \t]*|[ \t]+)\S{4,64}[ \t]*$'
+    # dictionary or wordlist entry). After a bare space the value must hold a
+    # digit or symbol (not sentence punctuation), so prose ending in
+    # "... password yours" is not a note; ":", "=" and "is" accept any value.
+    pattern: '(?im)\b(password|passord)\b(?:(?:[ \t]+is[ \t]+|[ \t]*[:=][ \t]*)\S{4,64}|[ \t]+(?:\S{3,62}[^\pL\s.,;:?''"()]\S{0,61}|\S{0,61}[^\pL\s.,;:?''"()]\S{3,62}|\S{1,2}[^\pL\s.,;:?''"()]\S{1,2}))[ \t]*$'
     case_sensitive: false
     severity: high
     confidence: medium

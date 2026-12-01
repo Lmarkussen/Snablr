@@ -154,6 +154,7 @@ func runFind(args []string) error {
 	listID := fs.Bool("list-id", false, "List available persisted scan IDs without opening the TUI")
 	htmlPath := fs.String("html", "", "Write the selected Finder projection as an HTML report")
 	jsonPath := fs.String("json", "", "Write the selected Finder projection as JSON")
+	credentialsPath := fs.String("credentials", "", "Write the scan's recovered secrets, values included, as a 0600 JSON file for PwnFlow")
 	htmlOutCompat := fs.String("html-out", "", "Compatibility alias for --html")
 	profileDir := fs.String("profile-dir", "", "Opt-in Finder CPU, heap, and allocation profiles")
 	if err := fs.Parse(args); err != nil {
@@ -162,8 +163,8 @@ func runFind(args []string) error {
 		}
 		return err
 	}
-	if *listID && (strings.TrimSpace(*htmlPath) != "" || strings.TrimSpace(*jsonPath) != "" || strings.TrimSpace(*htmlOutCompat) != "" || strings.TrimSpace(*scanID) != "") {
-		return fmt.Errorf("--list-id cannot be combined with --html, --json, --html-out, or --scan-id")
+	if *listID && (strings.TrimSpace(*htmlPath) != "" || strings.TrimSpace(*jsonPath) != "" || strings.TrimSpace(*htmlOutCompat) != "" || strings.TrimSpace(*scanID) != "" || strings.TrimSpace(*credentialsPath) != "") {
+		return fmt.Errorf("--list-id cannot be combined with --html, --json, --html-out, --credentials, or --scan-id")
 	}
 	path, err := reconcileFinderDatabasePaths(*dbPath, *dbName)
 	if err != nil {
@@ -193,6 +194,16 @@ func runFind(args []string) error {
 		*htmlPath = strings.TrimSpace(*htmlOutCompat)
 	} else if strings.TrimSpace(*htmlOutCompat) != "" && filepath.Clean(*htmlPath) != filepath.Clean(*htmlOutCompat) {
 		return fmt.Errorf("--html and --html-out must name the same export path")
+	}
+	if strings.TrimSpace(*credentialsPath) != "" {
+		count, err := provider.ExportCredentials(context.Background(), *scanID, *credentialsPath)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(os.Stdout, "Wrote %d recovered secrets to %s (0600). The file contains credential values: keep it with the engagement data.\n", count, *credentialsPath)
+		if strings.TrimSpace(*htmlPath) == "" && strings.TrimSpace(*jsonPath) == "" {
+			return nil
+		}
 	}
 	if strings.TrimSpace(*htmlPath) != "" || strings.TrimSpace(*jsonPath) != "" {
 		return provider.Export(context.Background(), findings.ExportOptions{ScanID: *scanID, HTMLPath: *htmlPath, JSONPath: *jsonPath})
@@ -852,6 +863,7 @@ func printFindUsage() {
 	printHelpLine("--html PATH", "Export the complete interpreted Finder scope as HTML", 30)
 	printHelpLine("--json PATH", "Export the complete interpreted Finder scope as JSON", 30)
 	printHelpLine("--html-out PATH", "Compatibility alias for --html", 30)
+	printHelpLine("--credentials PATH", "Write recovered secrets WITH values as 0600 JSON (PwnFlow Credential Correlation input)", 30)
 	printHelpLine("--profile-dir PATH", "Write opt-in Finder CPU, heap, allocation, and stage profiles", 30)
 	fmt.Println()
 	printHelpParagraph("Example: snablr find --db scan.db --list-id")

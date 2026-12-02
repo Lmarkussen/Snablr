@@ -13,6 +13,10 @@ const CredentialFreeShareRuleID = "smb.share_readable_without_credentials"
 
 const tagCredentialFreeShare = "share:credential-free"
 
+// ShareRootPath is the file path of a finding about a whole share. Every
+// view renders it as the share root (\\host\share\).
+const ShareRootPath = "/"
+
 var credentialFreeShareRule = rules.Rule{
 	ID:          CredentialFreeShareRuleID,
 	Name:        "Share Readable Without Credentials",
@@ -35,7 +39,7 @@ var credentialFreeShareRule = rules.Rule{
 // is how the share was found.
 func CredentialFreeShareFinding(base FileMetadata, logon, granted, origin string) Finding {
 	meta := base
-	meta.FilePath = ""
+	meta.FilePath = ShareRootPath
 	meta.Name = base.Share
 	meta.Extension = ""
 	meta.Size = 0

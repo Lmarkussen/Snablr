@@ -17,7 +17,7 @@ func TestCredentialFreeShareFindingIsActionable(t *testing.T) {
 	if f.Severity != "high" {
 		t.Fatalf("severity = %q, want high", f.Severity)
 	}
-	if f.Host != "files01" || f.Share != "Public" || f.FilePath != "" {
+	if f.Host != "files01" || f.Share != "Public" || f.FilePath != ShareRootPath {
 		t.Fatalf("location = %s/%s/%q", f.Host, f.Share, f.FilePath)
 	}
 	if !strings.Contains(f.Context, `\\files01\Public was read through a null session`) || !strings.Contains(f.Context, "listed by the host") {

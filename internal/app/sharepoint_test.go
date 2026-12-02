@@ -24,8 +24,8 @@ func TestValidateSharePointTargets(t *testing.T) {
 	}
 	cfg := sharePointConfig("http://intranet")
 	cfg.Scan.SMBAuth, cfg.Scan.Password, cfg.Scan.KerberosCCache = "kerberos", "", "/tmp/cc"
-	if err := validateSharePointTargets(cfg.Scan); err == nil {
-		t.Fatal("Kerberos accepted for SharePoint")
+	if err := validateSharePointTargets(cfg.Scan); err != nil {
+		t.Fatalf("Kerberos rejected for SharePoint: %v", err)
 	}
 	cfg = sharePointConfig()
 	versions := 3

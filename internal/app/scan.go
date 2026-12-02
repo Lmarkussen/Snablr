@@ -1278,6 +1278,15 @@ func smbAuthForMode(host string, cfg config.ScanConfig) (smb.Auth, error) {
 	case smb.AuthModeNTHash:
 		return smb.NewNTHashAuth(cfg.Username, cfg.Domain, cfg.NTHash)
 	case smb.AuthModeKerberos:
+		if sharepoint.IsHost(host) {
+			// SharePoint is reached over HTTP: the ticket is for HTTP/<host>
+			// unless an HTTP service principal is given.
+			spn := ""
+			if strings.HasPrefix(strings.ToUpper(strings.TrimSpace(cfg.SMBSPN)), "HTTP/") {
+				spn = strings.TrimSpace(cfg.SMBSPN)
+			}
+			return smb.NewKerberosAuth(cfg.Username, cfg.Domain, cfg.KerberosCCache, spn), nil
+		}
 		spn, err := resolveSMBSPN(host, cfg.SMBHostname, cfg.SMBSPN)
 		if err != nil {
 			return smb.Auth{}, err

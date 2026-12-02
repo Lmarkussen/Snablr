@@ -177,8 +177,21 @@ func (c *Client) ConnectWithAuth(host string, auth smb.Auth) error {
 		rt = &ntlmTransport{base: base, creds: creds}
 	case smb.AuthModeNull:
 		// Anonymous: requests carry no credentials.
+	case smb.AuthModeKerberos:
+		if net.ParseIP(origin.Hostname()) != nil && !strings.HasPrefix(strings.ToUpper(auth.SPN), "HTTP/") {
+			return fmt.Errorf("sharepoint: Kerberos needs a host name, not the address %s", origin.Hostname())
+		}
+		spn := ""
+		if strings.HasPrefix(strings.ToUpper(auth.SPN), "HTTP/") {
+			spn = auth.SPN
+		}
+		kt, err := newKerberosTransport(base, auth.CCache, spn)
+		if err != nil {
+			return fmt.Errorf("sharepoint: %w", err)
+		}
+		rt = kt
 	default:
-		return fmt.Errorf("sharepoint: %s authentication is not supported yet", auth.Mode)
+		return fmt.Errorf("sharepoint: %s authentication is not supported", auth.Mode)
 	}
 	c.mu.Lock()
 	c.origin = origin

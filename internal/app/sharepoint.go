@@ -8,7 +8,6 @@ import (
 	"snablr/internal/config"
 	"snablr/internal/planner"
 	"snablr/internal/sharepoint"
-	"snablr/internal/smb"
 )
 
 // sharePointVersions is the number of earlier versions read per SharePoint
@@ -35,9 +34,6 @@ func validateSharePointTargets(scan config.ScanConfig) error {
 		if _, err := sharepoint.Origin(site); err != nil {
 			return fmt.Errorf("--sharepoint: %w", err)
 		}
-	}
-	if strings.EqualFold(strings.TrimSpace(scan.SMBAuth), string(smb.AuthModeKerberos)) {
-		return fmt.Errorf("SharePoint scanning does not support Kerberos yet; use a password or NT hash")
 	}
 	if sharePointVersions(scan) < 0 {
 		return fmt.Errorf("--sharepoint-versions cannot be negative")

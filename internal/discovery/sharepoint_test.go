@@ -7,13 +7,13 @@ import (
 
 func TestDNSRecordHost(t *testing.T) {
 	cases := map[[2]string]string{
-		{"DC=portal,DC=corp.example,CN=MicrosoftDNS,DC=DomainDnsZones,DC=corp,DC=example", "portal"}: "portal.corp.example",
-		{"DC=SP-Web01,DC=Corp.Example,CN=MicrosoftDNS,DC=DomainDnsZones,DC=corp,DC=example", ""}:           "sp-web01.corp.example",
-		{"DC=@,DC=corp.example,CN=MicrosoftDNS,DC=DomainDnsZones,DC=corp,DC=example", "@"}:                 "",
-		{"DC=_ldap._tcp,DC=corp.example,CN=MicrosoftDNS,DC=DomainDnsZones,DC=corp,DC=example", ""}:         "",
-		{"DC=portal,DC=_msdcs.corp.example,CN=MicrosoftDNS,DC=ForestDnsZones,DC=corp,DC=example", ""}:      "",
-		{"DC=portal,DC=10.in-addr.arpa,CN=MicrosoftDNS,DC=DomainDnsZones,DC=corp,DC=example", ""}:          "",
-		{"DC=sp.corp.example,DC=corp.example,CN=MicrosoftDNS,DC=DomainDnsZones,DC=corp,DC=example", ""}:    "sp.corp.example",
+		{"DC=portal,DC=corp.example,CN=MicrosoftDNS,DC=DomainDnsZones,DC=corp,DC=example", "portal"}:    "portal.corp.example",
+		{"DC=SP-Web01,DC=Corp.Example,CN=MicrosoftDNS,DC=DomainDnsZones,DC=corp,DC=example", ""}:        "sp-web01.corp.example",
+		{"DC=@,DC=corp.example,CN=MicrosoftDNS,DC=DomainDnsZones,DC=corp,DC=example", "@"}:              "",
+		{"DC=_ldap._tcp,DC=corp.example,CN=MicrosoftDNS,DC=DomainDnsZones,DC=corp,DC=example", ""}:      "",
+		{"DC=portal,DC=_msdcs.corp.example,CN=MicrosoftDNS,DC=ForestDnsZones,DC=corp,DC=example", ""}:   "",
+		{"DC=portal,DC=10.in-addr.arpa,CN=MicrosoftDNS,DC=DomainDnsZones,DC=corp,DC=example", ""}:       "",
+		{"DC=sp.corp.example,DC=corp.example,CN=MicrosoftDNS,DC=DomainDnsZones,DC=corp,DC=example", ""}: "sp.corp.example",
 	}
 	for in, want := range cases {
 		if got := dnsRecordHost(in[0], in[1]); got != want {
@@ -25,10 +25,10 @@ func TestDNSRecordHost(t *testing.T) {
 func TestHTTPSPNHostAndCandidates(t *testing.T) {
 	for spn, want := range map[string]string{
 		"HTTP/Portal.corp.example": "portal.corp.example",
-		"http/sp01:8080":              "sp01:8080",
-		"HTTP/portal/corp.example":    "portal",
-		"CIFS/fileserver":             "",
-		"HTTP/":                       "",
+		"http/sp01:8080":           "sp01:8080",
+		"HTTP/portal/corp.example": "portal",
+		"CIFS/fileserver":          "",
+		"HTTP/":                    "",
 	} {
 		if got := httpSPNHost(spn); got != want {
 			t.Errorf("httpSPNHost(%q) = %q, want %q", spn, got, want)

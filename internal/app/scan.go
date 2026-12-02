@@ -23,6 +23,7 @@ import (
 	"snablr/internal/planner"
 	"snablr/internal/rules"
 	"snablr/internal/scanner"
+	"snablr/internal/sharepoint"
 	"snablr/internal/smb"
 	"snablr/internal/sqliteinspect"
 	"snablr/internal/state"
@@ -771,7 +772,7 @@ func scanHost(ctx context.Context, host, source string, dfsTargets []discovery.D
 		return fmt.Errorf("%s: connect failed: %w", host, err)
 	}
 
-	credentialFree := credentialFreeLogon(cfg.Scan)
+	credentialFree := credentialFreeLogonFor(host, cfg.Scan)
 	shareOrigin := "listed by the host"
 	shares, filteredShares, err := listShareCandidates(client, cfg.Scan)
 	if err != nil {
@@ -1172,6 +1173,18 @@ func scanHost(ctx context.Context, host, source string, dfsTargets []discovery.D
 			walkErrs = append(walkErrs, fmt.Errorf("%s/%s: %w", host, shareName, err))
 			shareScheduler.complete()
 			continue
+		}
+		if reporter, ok := client.(interface {
+			ShareExposures(string) []sharepoint.Exposure
+		}); ok {
+			if err := emitSharePointExposures(poolCtx, jobs, reporter.ShareExposures(shareName), sensitiveFolderBase(host, shareName, sharePlan, shareInfoByName, hasDFSHint, dfsHint), stateManager, logger); err != nil {
+				if stateManager != nil {
+					stateManager.AbortShare(host, shareName)
+				}
+				walkErrs = append(walkErrs, fmt.Errorf("%s/%s: %w", host, shareName, err))
+				shareScheduler.complete()
+				continue
+			}
 		}
 		if credentialFree != "" {
 			finding := scanner.CredentialFreeShareFinding(sensitiveFolderBase(host, shareName, sharePlan, shareInfoByName, hasDFSHint, dfsHint), credentialFree, clientSessionKind(client), credentialFreeShareOrigin(shareOrigin, shareName, cfg.Scan))

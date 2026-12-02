@@ -55,7 +55,11 @@ func CredentialFreeShareFinding(base FileMetadata, logon, granted, origin string
 	if sharepoint.IsHost(base.Host) {
 		location = sharepoint.DisplayURL(base.Host, base.Share, "")
 	}
-	fmt.Fprintf(&context, "%s was read through a %s", location, logon)
+	article := "a"
+	if strings.ContainsRune("aeiou", rune(strings.ToLower(logon + " ")[0])) {
+		article = "an"
+	}
+	fmt.Fprintf(&context, "%s was read through %s %s", location, article, logon)
 	if strings.TrimSpace(granted) != "" {
 		fmt.Fprintf(&context, " (server granted: %s session)", granted)
 	}

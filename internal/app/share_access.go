@@ -7,10 +7,22 @@ import (
 
 	"snablr/internal/config"
 	"snablr/internal/scanner"
+	"snablr/internal/sharepoint"
 	"snablr/internal/smb"
 	"snablr/internal/state"
 	"snablr/pkg/logx"
 )
+
+// credentialFreeLogonFor names the logon of a null-session or guest scan of
+// host; SharePoint is read with anonymous HTTP requests rather than a
+// session.
+func credentialFreeLogonFor(host string, scan config.ScanConfig) string {
+	logon := credentialFreeLogon(scan)
+	if logon == "null session" && sharepoint.IsHost(host) {
+		return "anonymous request (no credentials)"
+	}
+	return logon
+}
 
 // credentialFreeLogon names the logon of a null-session or guest scan, or
 // returns "" for a scan with credentials.
@@ -79,7 +91,7 @@ func emitShareFinding(ctx context.Context, jobs chan<- scanner.Job, finding scan
 		Source: finding.Source, IsDir: true,
 	}
 	if logger != nil {
-		logger.Infof("share %s/%s is readable without credentials (%s)", finding.Host, finding.Share, finding.Match)
+		logger.Infof("%s/%s: %s (%s)", finding.Host, finding.Share, finding.RuleName, finding.Match)
 	}
 	job := scanner.Job{Metadata: meta, Findings: []scanner.Finding{finding}}
 	if stateManager != nil {
@@ -125,4 +137,15 @@ func logCredentialFreeSummary(scan config.ScanConfig, logger *logx.Logger) {
 	if scan.Stealth && strings.EqualFold(strings.TrimSpace(scan.SMBAuth), string(smb.AuthModeNull)) {
 		logger.Warnf("stealth: null sessions are logged as ANONYMOUS LOGON (event 4624) on every host and are often alerted on")
 	}
+}
+
+// emitSharePointExposures reports a SharePoint site's anonymous access and
+// broad permission grants as share-level findings.
+func emitSharePointExposures(ctx context.Context, jobs chan<- scanner.Job, exposures []sharepoint.Exposure, base scanner.FileMetadata, stateManager *state.Manager, logger *logx.Logger) error {
+	for _, exposure := range exposures {
+		if err := emitShareFinding(ctx, jobs, scanner.SharePointExposureFinding(base, exposure), stateManager, logger); err != nil {
+			return err
+		}
+	}
+	return nil
 }

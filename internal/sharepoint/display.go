@@ -23,6 +23,9 @@ func HrefURL(host, share, path string) string {
 	if idx := strings.Index(path, "!"); idx >= 0 {
 		path = path[:idx]
 	}
+	// A list export links to the list's view; the query is not part of a
+	// segment.
+	path = strings.TrimSuffix(path, ListExportSuffix)
 	segments := strings.Split(strings.Trim(strings.Trim(strings.TrimSpace(share), "/")+"/"+strings.TrimLeft(strings.ReplaceAll(strings.TrimSpace(path), `\`, "/"), "/"), "/"), "/")
 	for i, segment := range segments {
 		segments[i] = url.PathEscape(segment)

@@ -73,11 +73,19 @@ type Client struct {
 	maxReadSize int64
 	pacer       *smb.Pacer
 	webs        map[string]webInfo
+	// exports maps "share|virtual path" to the list it renders.
+	exports map[string]listRef
+	// anonymous is set when the client sends no credentials.
+	anonymous bool
 }
 
 type webInfo struct {
 	serverRelative string
 	title          string
+	// anonymousOnly marks a site the account may not open but that answers
+	// anonymous requests: it is reported, not walked (SharePoint does not
+	// serve its REST API to anonymous users by default).
+	anonymousOnly bool
 }
 
 // NewClient returns a client for opts.Sites.
@@ -85,7 +93,7 @@ func NewClient(opts Options) *Client {
 	if opts.MaxVersions < 0 {
 		opts.MaxVersions = 0
 	}
-	return &Client{opts: opts, webs: map[string]webInfo{}, pacer: smb.NewPacer()}
+	return &Client{opts: opts, webs: map[string]webInfo{}, exports: map[string]listRef{}, pacer: smb.NewPacer()}
 }
 
 // Origin returns the scheme and host of a site URL ("http://intranet"), the
@@ -181,6 +189,8 @@ func (c *Client) ConnectWithAuth(host string, auth smb.Auth) error {
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	c.webs = map[string]webInfo{}
+	c.exports = map[string]listRef{}
+	c.anonymous = auth.Mode == smb.AuthModeNull
 	c.mu.Unlock()
 
 	sites := c.siteURLs()
@@ -191,6 +201,15 @@ func (c *Client) ConnectWithAuth(host string, auth smb.Auth) error {
 		ServerRelativeURL string `json:"ServerRelativeUrl"`
 	}
 	if err := c.getJSON(sites[0]+"/_api/web?$select=ServerRelativeUrl", &web); err != nil {
+		// Anonymous requests rarely get the REST API even on an anonymous
+		// site; such a site is still reported.
+		if auth.Mode == smb.AuthModeNull && errors.Is(err, os.ErrPermission) {
+			for _, site := range sites {
+				if c.answersAnonymously(site) {
+					return nil
+				}
+			}
+		}
 		return fmt.Errorf("authenticate to %s: %w", sites[0], err)
 	}
 	return nil
@@ -209,6 +228,19 @@ func (c *Client) ListShares() ([]smb.ShareInfo, error) {
 			ServerRelativeURL string `json:"ServerRelativeUrl"`
 		}
 		if err := c.getJSON(siteURL+"/_api/web?$select=Title,ServerRelativeUrl", &web); err != nil {
+			if errors.Is(err, os.ErrPermission) && c.answersAnonymously(siteURL) {
+				if u, perr := url.Parse(siteURL); perr == nil {
+					share := shareName(u.Path)
+					if !seen[strings.ToLower(share)] {
+						seen[strings.ToLower(share)] = true
+						c.mu.Lock()
+						c.webs[strings.ToLower(share)] = webInfo{serverRelative: share, anonymousOnly: true}
+						c.mu.Unlock()
+						shares = append(shares, smb.ShareInfo{Name: share, Description: "(anonymous access only)", Type: "sharepoint-site"})
+					}
+				}
+				return
+			}
 			if !errors.Is(err, os.ErrPermission) && !errors.Is(err, os.ErrNotExist) {
 				errs = append(errs, err)
 			}
@@ -235,7 +267,7 @@ func (c *Client) ListShares() ([]smb.ShareInfo, error) {
 			return
 		}
 		for _, sub := range subs.Value {
-			visit(c.originString()+escapePath(sub.ServerRelativeURL), depth+1)
+			visit(c.webURL(sub.ServerRelativeURL), depth+1)
 		}
 	}
 	for _, site := range c.siteURLs() {
@@ -258,39 +290,41 @@ func (c *Client) WalkShareWithOptions(share string, opts smb.WalkOptions, fn fun
 	if err != nil {
 		return err
 	}
-	webURL := c.originString() + escapePath(web.serverRelative)
-	var lists struct {
-		Value []struct {
-			ID           string `json:"Id"`
-			Title        string `json:"Title"`
-			BaseTemplate int    `json:"BaseTemplate"`
-			Hidden       bool   `json:"Hidden"`
-			RootFolder   struct {
-				ServerRelativeURL string `json:"ServerRelativeUrl"`
-			} `json:"RootFolder"`
-		} `json:"value"`
+	if web.anonymousOnly {
+		return nil
 	}
-	if err := c.getJSON(webURL+"/_api/web/lists?$select=Id,Title,BaseTemplate,Hidden,RootFolder/ServerRelativeUrl&$expand=RootFolder", &lists); err != nil {
+	webURL := c.webURL(web.serverRelative)
+	var lists struct {
+		Value []listSummary `json:"value"`
+	}
+	if err := c.getJSON(webURL+"/_api/web/lists?$select=Id,Title,BaseTemplate,Hidden,ItemCount,DefaultViewUrl,LastItemModifiedDate,RootFolder/ServerRelativeUrl&$expand=RootFolder", &lists); err != nil {
 		return fmt.Errorf("list libraries of %s: %w", webURL, err)
 	}
 	for _, list := range lists.Value {
-		if list.Hidden || !libraryTemplates[list.BaseTemplate] {
+		isLibrary, isList := libraryTemplates[list.BaseTemplate], listTemplates[list.BaseTemplate]
+		if list.Hidden || (!isLibrary && !isList) {
 			continue
 		}
-		libraryPath := relativeTo(web.serverRelative, list.RootFolder.ServerRelativeURL)
-		if libraryPath == "" {
+		rootPath := relativeTo(web.serverRelative, list.RootFolder.ServerRelativeURL)
+		if rootPath == "" {
 			continue
 		}
-		if opts.ShouldDescend != nil && !opts.ShouldDescend(libraryPath) {
+		if opts.ShouldDescend != nil && !opts.ShouldDescend(rootPath) {
 			continue
 		}
 		if opts.CurrentDirectory != nil {
-			opts.CurrentDirectory(libraryPath)
+			opts.CurrentDirectory(rootPath)
 		}
-		if err := c.walkLibrary(webURL, web, list.ID, libraryPath, opts, fn); err != nil {
-			if errors.Is(err, os.ErrPermission) || errors.Is(err, os.ErrNotExist) {
+		var err error
+		if isLibrary {
+			err = c.walkLibrary(webURL, web, list.ID, rootPath, opts, fn)
+		} else {
+			err = c.walkList(webURL, web, list, opts, fn)
+		}
+		if err != nil {
+			if isAccessError(err) {
 				if opts.SkippedDirectory != nil {
-					opts.SkippedDirectory(libraryPath, err)
+					opts.SkippedDirectory(rootPath, err)
 				}
 				continue
 			}
@@ -298,6 +332,19 @@ func (c *Client) WalkShareWithOptions(share string, opts smb.WalkOptions, fn fun
 		}
 	}
 	return nil
+}
+
+type listSummary struct {
+	ID                   string `json:"Id"`
+	Title                string `json:"Title"`
+	BaseTemplate         int    `json:"BaseTemplate"`
+	Hidden               bool   `json:"Hidden"`
+	ItemCount            int    `json:"ItemCount"`
+	DefaultViewURL       string `json:"DefaultViewUrl"`
+	LastItemModifiedDate string `json:"LastItemModifiedDate"`
+	RootFolder           struct {
+		ServerRelativeURL string `json:"ServerRelativeUrl"`
+	} `json:"RootFolder"`
 }
 
 type listItem struct {
@@ -407,6 +454,9 @@ func remoteFile(origin string, web webInfo, rel string, size int64, modified tim
 // ReadFile downloads a file, refusing one above the read limit.
 func (c *Client) ReadFile(share, filePath string) ([]byte, error) {
 	limit := c.readLimit()
+	if ref, ok := c.exportRef(share, filePath); ok {
+		return c.readExport(share, filePath, ref, limit, false)
+	}
 	resp, err := c.download(share, filePath, 0)
 	if err != nil {
 		return nil, err
@@ -433,6 +483,9 @@ func (c *Client) ReadFile(share, filePath string) ([]byte, error) {
 func (c *Client) ReadFilePrefix(share, filePath string, limit int64) ([]byte, error) {
 	if limit <= 0 {
 		return nil, fmt.Errorf("read prefix of %s on %s: limit must be positive", filePath, share)
+	}
+	if ref, ok := c.exportRef(share, filePath); ok {
+		return c.readExport(share, filePath, ref, limit, true)
 	}
 	resp, err := c.download(share, filePath, limit)
 	if err != nil {
@@ -581,6 +634,12 @@ func (c *Client) originString() string {
 		return ""
 	}
 	return strings.TrimRight(c.origin.Scheme+"://"+c.origin.Host, "/")
+}
+
+// webURL is the absolute URL of a web, without a trailing slash, so
+// "/_api/..." can be appended.
+func (c *Client) webURL(serverRelative string) string {
+	return c.originString() + strings.TrimRight(escapePath("/"+strings.Trim(serverRelative, "/")), "/")
 }
 
 func (c *Client) siteURLs() []string {

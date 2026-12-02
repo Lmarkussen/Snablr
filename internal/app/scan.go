@@ -356,7 +356,12 @@ func RunScan(ctx context.Context, opts ScanOptions) (err error) {
 		NTDSMaxBytes:      cfg.WIM.MaxNTDSBytes,
 	}, manager, sink, logger)
 
-	resolvedTargets, err := resolveTargetsFunc(scanCtx, cfg.Scan, logger, recorder)
+	var resolvedTargets discovery.PipelineResult
+	if sharePointOnly(cfg.Scan) {
+		logger.Infof("SharePoint-only scan: no SMB targets are resolved or discovered")
+	} else {
+		resolvedTargets, err = resolveTargetsFunc(scanCtx, cfg.Scan, logger, recorder)
+	}
 	if err != nil {
 		if errors.Is(err, context.Canceled) && (errors.Is(ctx.Err(), context.Canceled) || output.WasCanceledByUser(sink)) {
 			operatorInterrupted = true
@@ -398,12 +403,21 @@ func RunScan(ctx context.Context, opts ScanOptions) (err error) {
 			})
 		}
 	}
-	if len(hostInputs) == 0 {
+	if len(hostInputs) == 0 && len(cfg.Scan.SharePoint) == 0 {
 		return fmt.Errorf("no reachable SMB targets available after discovery and reachability checks; provide --targets, adjust discovery settings, or use --skip-reachability-check to inspect unreachable targets")
 	}
 
 	planningTimer := recorder.StartPhase("host_planning")
-	plannedHosts := planner.PlanHosts(hostInputs)
+	var plannedHosts []planner.PlannedTarget
+	if len(hostInputs) > 0 {
+		plannedHosts = planner.PlanHosts(hostInputs)
+	}
+	// SharePoint sites are scanned after the SMB hosts, one host per web
+	// application origin.
+	if spHosts := sharePointHosts(cfg.Scan); len(spHosts) > 0 {
+		logger.Infof("SharePoint: %d site URL(s) on %d web application(s)", len(cfg.Scan.SharePoint), len(spHosts))
+		plannedHosts = append(plannedHosts, spHosts...)
+	}
 	planningTimer.Stop()
 	if len(plannedHosts) > 0 {
 		logger.Infof("scan plan prepared for %d host(s); highest priority=%d (%s)", len(plannedHosts), plannedHosts[0].Priority, plannedHosts[0].Reason)
@@ -738,7 +752,7 @@ func scanHost(ctx context.Context, host, source string, dfsTargets []discovery.D
 		observer.RecordHost(host)
 	}
 
-	client := newScanClientFunc()
+	client := newScanClientForHost(host, cfg.Scan)
 	client.SetMaxReadSize(scanReadLimit(cfg))
 	// In-flight SMB operations end on scan interruption or after the SMB
 	// timeout without progress, so an unresponsive host cannot stall the scan.
@@ -1285,6 +1299,9 @@ type scanSemantics struct {
 	// name only, so a later full run reads them. Omitted otherwise, so the
 	// fingerprint of every other run is unchanged.
 	WithheldContent bool `json:",omitempty"`
+	// SharePointVersions is set only for scans with SharePoint sites, so
+	// SMB-only fingerprints are unchanged.
+	SharePointVersions *int `json:",omitempty"`
 }
 
 // scannerSemanticsVersion is part of the incremental reuse decision: a change
@@ -1346,6 +1363,13 @@ func scanSemanticsFingerprintWithVersion(cfg config.Config, manager *rules.Manag
 		SQLite:           cfg.SQLite,
 		RulesFingerprint: ruleFingerprint,
 		WithheldContent:  cfg.Scan.Stealth && !cfg.Scan.StealthReadSensitive,
+		SharePointVersions: func() *int {
+			if len(cfg.Scan.SharePoint) == 0 {
+				return nil
+			}
+			versions := sharePointVersions(cfg.Scan)
+			return &versions
+		}(),
 	})
 }
 

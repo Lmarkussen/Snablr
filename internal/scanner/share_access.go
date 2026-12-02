@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"snablr/internal/rules"
+	"snablr/internal/sharepoint"
 )
 
 // CredentialFreeShareRuleID identifies the finding for a share that a null
@@ -50,7 +51,11 @@ func CredentialFreeShareFinding(base FileMetadata, logon, granted, origin string
 	meta.ArchiveMemberPath = ""
 
 	var context strings.Builder
-	fmt.Fprintf(&context, `\\%s\%s was read through a %s`, base.Host, base.Share, logon)
+	location := fmt.Sprintf(`\\%s\%s`, base.Host, base.Share)
+	if sharepoint.IsHost(base.Host) {
+		location = sharepoint.DisplayURL(base.Host, base.Share, "")
+	}
+	fmt.Fprintf(&context, "%s was read through a %s", location, logon)
 	if strings.TrimSpace(granted) != "" {
 		fmt.Fprintf(&context, " (server granted: %s session)", granted)
 	}

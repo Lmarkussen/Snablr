@@ -144,6 +144,16 @@ snablr scan --targets-file hosts.txt --guest --username nosuchuser
 
 These modes need `--targets` or `--targets-file` (LDAP and DFS discovery need credentials) and skip the credential preflight, since one host refusing the logon says nothing about the others. Every share read this way is reported as a high, actionable "Share Readable Without Credentials" finding. When a host refuses to list its shares, which Windows does for null sessions, Snablr tries about a hundred common share names (Windows roles, NAS products, scanners, backups and common English and Norwegian share names). `--share-wordlist FILE` (`share_wordlist`, one name per line, `#` comments) replaces that list, and `--share` connects to the named shares only. Stealth mode does not guess unless `--share-wordlist` is given. A guest logon with a user name that exists (such as an enabled `Guest` account) is granted as a normal session; the finding records how the server granted it. Null sessions appear as ANONYMOUS LOGON (event 4624) in the target's security log.
 
+### SharePoint
+
+`--sharepoint URL` (repeatable or comma-separated; `sharepoint:` in config) scans self-hosted SharePoint sites through the REST API (`/_api`) with the same credentials as SMB: a password or NT hash over NTLM (`--null-session` sends anonymous requests; Kerberos is not supported for SharePoint yet).
+
+```bash
+snablr scan --sharepoint http://intranet,http://intranet/sites/hr --username 'CORP\user' --password '<password>'
+```
+
+Each site and its subsites the account can see are scanned like shares: every document library is walked, files are read through their URL (only the beginning of oversized text files, as for SMB), and findings show the file's URL. `--sharepoint-versions N` (default 5, `0` for none) also reads the N most recent earlier versions of files that have version history, under SharePoint's own history URL (`/_vti_history/<id>/...`): secrets removed from a document often remain in an earlier version. Without `--targets` or `--targets-file` the scan covers only SharePoint; no SMB hosts are resolved or discovered. Stealth mode sends a browser User-Agent and `--file-delay` paces the requests.
+
 ### LDAP Discovery
 
 - `no_ldap`

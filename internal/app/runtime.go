@@ -14,6 +14,7 @@ import (
 	"snablr/internal/discovery"
 	"snablr/internal/rules"
 	"snablr/internal/scanner"
+	"snablr/internal/sharepoint"
 	"snablr/internal/smb"
 	"snablr/internal/smbkerberos"
 	"snablr/pkg/logx"
@@ -94,6 +95,13 @@ func applyScanOverrides(cfg *config.Config, opts ScanOptions) {
 	}
 	if strings.TrimSpace(opts.ShareWordlist) != "" {
 		cfg.Scan.ShareWordlist = opts.ShareWordlist
+	}
+	if len(opts.SharePoint) > 0 {
+		cfg.Scan.SharePoint = append([]string{}, opts.SharePoint...)
+	}
+	if opts.SharePointVersions != nil {
+		versions := *opts.SharePointVersions
+		cfg.Scan.SharePointVersions = &versions
 	}
 	if strings.TrimSpace(opts.Username) != "" {
 		cfg.Scan.Username = opts.Username
@@ -404,8 +412,8 @@ func validateCredentialFreeScan(scan config.ScanConfig, mode smb.AuthMode) error
 	if mode == smb.AuthModeGuest {
 		flagName = "--guest"
 	}
-	if len(scan.Targets) == 0 && strings.TrimSpace(scan.TargetsFile) == "" {
-		return fmt.Errorf("%s needs targets: pass --targets or --targets-file (LDAP discovery needs credentials)", flagName)
+	if len(scan.Targets) == 0 && strings.TrimSpace(scan.TargetsFile) == "" && len(scan.SharePoint) == 0 {
+		return fmt.Errorf("%s needs targets: pass --targets, --targets-file or --sharepoint (LDAP discovery needs credentials)", flagName)
 	}
 	if scan.DiscoverDFS {
 		return fmt.Errorf("%s cannot be combined with --discover-dfs: DFS discovery uses LDAP and needs credentials", flagName)
@@ -430,6 +438,9 @@ func validateCredentialFreeScan(scan config.ScanConfig, mode smb.AuthMode) error
 // validateScanLimits checks the scan settings shared by every authentication
 // mode.
 func validateScanLimits(cfg config.Config) error {
+	if err := validateSharePointTargets(cfg.Scan); err != nil {
+		return err
+	}
 	if _, err := cfg.Scan.MaxScanDuration(); err != nil {
 		return err
 	}
@@ -865,6 +876,9 @@ func RunRulesTestDir(opts RulesTestDirOptions) error {
 }
 
 func outputPathForDiff(f scanner.Finding) string {
+	if sharepoint.IsHost(f.Host) {
+		return sharepoint.DisplayURL(f.Host, f.Share, f.FilePath)
+	}
 	path := strings.ReplaceAll(f.FilePath, "/", `\`)
 	if strings.TrimSpace(f.Host) == "" && strings.TrimSpace(f.Share) == "" {
 		return path

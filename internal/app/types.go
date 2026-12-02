@@ -47,6 +47,7 @@ type ScanOptions struct {
 	ShareWordlist              string
 	SharePoint                 []string
 	SharePointVersions         *int
+	DiscoverSharePoint         bool
 	FileDelay                  string
 	HostDelay                  string
 	ReachabilityTimeoutSeconds int

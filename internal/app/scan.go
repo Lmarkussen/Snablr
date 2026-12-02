@@ -356,6 +356,9 @@ func RunScan(ctx context.Context, opts ScanOptions) (err error) {
 		NTDSMaxBytes:      cfg.WIM.MaxNTDSBytes,
 	}, manager, sink, logger)
 
+	if err := discoverSharePoint(scanCtx, &cfg.Scan, logger); err != nil {
+		return err
+	}
 	var resolvedTargets discovery.PipelineResult
 	if sharePointOnly(cfg.Scan) {
 		logger.Infof("SharePoint-only scan: no SMB targets are resolved or discovered")

@@ -99,6 +99,9 @@ func applyScanOverrides(cfg *config.Config, opts ScanOptions) {
 	if len(opts.SharePoint) > 0 {
 		cfg.Scan.SharePoint = append([]string{}, opts.SharePoint...)
 	}
+	if opts.DiscoverSharePoint {
+		cfg.Scan.DiscoverSharePoint = true
+	}
 	if opts.SharePointVersions != nil {
 		versions := *opts.SharePointVersions
 		cfg.Scan.SharePointVersions = &versions

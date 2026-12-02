@@ -70,6 +70,9 @@ type ScanConfig struct {
 	SMBTimeoutSeconds          int      `yaml:"smb_timeout_seconds"`
 	// Workstation is the client computer name sent in NTLM authentication.
 	Workstation string `yaml:"workstation"`
+	// ShareWordlist replaces the built-in share names a null or guest scan
+	// tries when a host refuses to list its shares.
+	ShareWordlist string `yaml:"share_wordlist"`
 	// Stealth lowers the scan's footprint on the targets; see ApplyStealth.
 	Stealth bool `yaml:"stealth"`
 	// StealthReadSensitive reads files stealth mode otherwise reports by

@@ -303,3 +303,9 @@ func (c *Client) SharePaths() (map[string]string, error) {
 	}
 	return paths, nil
 }
+
+// IsPermissionError reports whether err is an access-denied or logon
+// failure from the server.
+func IsPermissionError(err error) bool {
+	return isPermissionError(err)
+}

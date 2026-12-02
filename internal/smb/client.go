@@ -34,6 +34,24 @@ const (
 	AuthModePassword AuthMode = "password"
 	AuthModeNTHash   AuthMode = "ntlm-hash"
 	AuthModeKerberos AuthMode = "kerberos"
+	// AuthModeNull logs on anonymously (a null session): no user name and
+	// no password.
+	AuthModeNull AuthMode = "null"
+	// AuthModeGuest logs on with a guest user name and an empty password;
+	// servers that map unknown or guest users to the guest account accept
+	// it.
+	AuthModeGuest AuthMode = "guest"
+)
+
+// DefaultGuestUser is the user name guest authentication sends when none is
+// given.
+const DefaultGuestUser = "Guest"
+
+// Session kinds reported by Client.SessionKind.
+const (
+	SessionAuthenticated = "authenticated"
+	SessionGuest         = "guest"
+	SessionNull          = "null"
 )
 
 // Auth contains resolved SMB credentials. It is intentionally not serialized
@@ -61,6 +79,25 @@ func NewNTHashAuth(username, domain, encodedHash string) (Auth, error) {
 		return Auth{}, err
 	}
 	return Auth{Mode: AuthModeNTHash, Username: username, Domain: domain, NTHash: hash}, nil
+}
+
+// NewNullAuth returns anonymous (null session) authentication.
+func NewNullAuth() Auth {
+	return Auth{Mode: AuthModeNull}
+}
+
+// NewGuestAuth returns guest authentication: username (DefaultGuestUser
+// when empty) with an empty password.
+func NewGuestAuth(username, domain string) Auth {
+	if strings.TrimSpace(username) == "" {
+		username = DefaultGuestUser
+	}
+	return Auth{Mode: AuthModeGuest, Username: username, Domain: domain}
+}
+
+// CredentialFree reports whether mode authenticates without credentials.
+func CredentialFree(mode AuthMode) bool {
+	return mode == AuthModeNull || mode == AuthModeGuest
 }
 
 func NewKerberosAuth(username, domain, ccache, spn string) Auth {
@@ -122,6 +159,8 @@ type Client struct {
 
 	conn    net.Conn
 	session *smb2.Session
+	// sessionKind is SessionAuthenticated, SessionGuest or SessionNull.
+	sessionKind string
 	// readShares holds one tree connection per share for file reads; logoff
 	// ends them, so they are only forgotten when the session closes.
 	readShares map[string]*smb2.Share
@@ -183,14 +222,24 @@ func (c *Client) ConnectWithAuth(host string, auth Auth) error {
 	}
 
 	parsedDomain, username := splitUser(auth.Username)
-	if username == "" && auth.Mode != AuthModeKerberos {
+	if username == "" && auth.Mode != AuthModeKerberos && auth.Mode != AuthModeNull {
 		return fmt.Errorf("username cannot be empty")
 	}
 	domain := auth.Domain
 	if parsedDomain != "" {
 		domain = parsedDomain
 	}
-	if auth.Mode != AuthModePassword && auth.Mode != AuthModeNTHash && auth.Mode != AuthModeKerberos {
+	switch auth.Mode {
+	case AuthModePassword, AuthModeNTHash, AuthModeKerberos:
+	case AuthModeNull:
+		if username != "" || domain != "" || auth.Password != "" || auth.NTHash != [16]byte{} {
+			return fmt.Errorf("%w: a null session takes no user name, domain, password or NT hash", ErrInvalidAuth)
+		}
+	case AuthModeGuest:
+		if auth.Password != "" || auth.NTHash != [16]byte{} {
+			return fmt.Errorf("%w: guest authentication takes no password or NT hash", ErrInvalidAuth)
+		}
+	default:
 		return fmt.Errorf("%w: unsupported SMB authentication mode %q", ErrInvalidAuth, auth.Mode)
 	}
 	if auth.Mode == AuthModeNTHash && auth.Password != "" {
@@ -257,11 +306,30 @@ func (c *Client) ConnectWithAuth(host string, auth Auth) error {
 	c.domain = domain
 	c.conn = conn
 	c.session = session
+	switch {
+	case session.IsAnonymous():
+		c.sessionKind = SessionNull
+	case session.IsGuest():
+		c.sessionKind = SessionGuest
+	default:
+		c.sessionKind = SessionAuthenticated
+	}
 
 	return nil
 }
 
+// SessionKind reports how the server granted the current session:
+// SessionAuthenticated, SessionGuest or SessionNull. It is empty before a
+// successful connection.
+func (c *Client) SessionKind() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.sessionKind
+}
+
 func newNTLMInitiator(auth Auth, username, domain string) *smb2.NTLMInitiator {
+	// A null session sends an empty user name, domain and password, which
+	// the SMB library treats as anonymous NTLM authentication.
 	initiator := &smb2.NTLMInitiator{User: username, Domain: domain, Workstation: strings.TrimSpace(auth.Workstation)}
 	if auth.Mode == AuthModeNTHash {
 		initiator.Hash = append([]byte(nil), auth.NTHash[:]...)
@@ -289,6 +357,7 @@ func (c *Client) closeLocked() error {
 			errs = append(errs, err)
 		}
 		c.session = nil
+		c.sessionKind = ""
 	}
 	if c.conn != nil {
 		if err := c.conn.Close(); err != nil && !isIgnorableCloseError(err) {

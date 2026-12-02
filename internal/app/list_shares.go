@@ -77,6 +77,13 @@ func runListShares(ctx context.Context, cfg config.Config, logger *logx.Logger) 
 			continue
 		}
 		shares, err := client.ListAccessibleShares(ctx)
+		if err != nil {
+			// A null-session or guest logon is often refused the share
+			// list but can still read shares it names.
+			if guessed, _, tried, guessErr := guessShareCandidates(client, cfg.Scan, err); tried > 0 && guessErr == nil {
+				shares, err = guessed, nil
+			}
+		}
 		closeErr := client.Close()
 		if err != nil {
 			errs = append(errs, fmt.Errorf("%s: list accessible shares failed: %w", host, err))
@@ -99,6 +106,16 @@ func runListShares(ctx context.Context, cfg config.Config, logger *logx.Logger) 
 }
 
 func listSharesIdentity(cfg config.ScanConfig) string {
+	switch smb.AuthMode(strings.ToLower(strings.TrimSpace(cfg.SMBAuth))) {
+	case smb.AuthModeNull:
+		return "null session"
+	case smb.AuthModeGuest:
+		user := strings.TrimSpace(cfg.Username)
+		if user == "" {
+			user = smb.DefaultGuestUser
+		}
+		return user + " (guest logon)"
+	}
 	username := strings.TrimSpace(cfg.Username)
 	if username == "" || strings.ContainsAny(username, `\@`) {
 		return username

@@ -134,7 +134,9 @@ func (c *Client) Authenticate(cmsg []byte) (amsg []byte, err error) {
 	user := utf16le.EncodeStringToBytes(c.User)
 	workstation := utf16le.EncodeStringToBytes(c.Workstation)
 
-	if domain == nil {
+	anonymous := c.Anonymous()
+
+	if domain == nil && !anonymous {
 		domain = targetName
 	}
 
@@ -179,7 +181,77 @@ func (c *Client) Authenticate(cmsg []byte) (amsg []byte, err error) {
 		off += len
 	}
 
-	if c.User != "" || c.Password != "" || c.Hash != nil {
+	if anonymous {
+		// Anonymous authentication (MS-NLMP 3.3.1/3.3.2 with empty User and
+		// Passwd): empty LmChallengeResponse and NtChallengeResponse, and a
+		// SessionBaseKey of Z(16). Key exchange and the MIC still follow the
+		// negotiated flags, as Windows and Samba clients send them; Windows
+		// rejects the Z(1) LmChallengeResponse variant with
+		// STATUS_INVALID_PARAMETER. The server grants a null session, which is
+		// never signed, so the resulting key only protects this message.
+		// Empty fields still point into the payload.
+		le.PutUint32(amsg[16:20], uint32(off)) // LmChallengeResponse
+		le.PutUint32(amsg[24:28], uint32(off)) // NtChallengeResponse
+		if domain == nil {
+			le.PutUint32(amsg[32:36], 64+8+16)
+		}
+		if user == nil {
+			le.PutUint32(amsg[40:44], 64+8+16)
+		}
+		if workstation == nil {
+			le.PutUint32(amsg[48:52], 64+8+16)
+		}
+
+		session := new(Session)
+		session.isClientSide = true
+		session.negotiateFlags = flags
+		session.infoMap = info.InfoMap
+
+		keyExchangeKey := make([]byte, 16)
+		le.PutUint32(amsg[56:60], uint32(off))
+		if flags&NTLMSSP_NEGOTIATE_KEY_EXCH != 0 {
+			session.exportedSessionKey = make([]byte, 16)
+			if _, err := rand.Read(session.exportedSessionKey); err != nil {
+				return nil, err
+			}
+			cipher, err := rc4.NewCipher(keyExchangeKey)
+			if err != nil {
+				return nil, err
+			}
+			cipher.XORKeyStream(amsg[off:off+16], session.exportedSessionKey)
+			le.PutUint16(amsg[52:54], 16)
+			le.PutUint16(amsg[54:56], 16)
+			off += 16
+		} else {
+			session.exportedSessionKey = keyExchangeKey
+		}
+		amsg = amsg[:off]
+
+		le.PutUint32(amsg[60:64], flags)
+		copy(amsg[64:], version)
+		h := hmac.New(md5.New, session.exportedSessionKey)
+		h.Write(c.nmsg)
+		h.Write(cmsg)
+		h.Write(amsg)
+		h.Sum(amsg[:72]) // amsg.MIC
+
+		var err error
+		session.clientSigningKey = signKey(flags, session.exportedSessionKey, true)
+		session.serverSigningKey = signKey(flags, session.exportedSessionKey, false)
+		session.clientHandle, err = rc4.NewCipher(sealKey(flags, session.exportedSessionKey, true))
+		if err != nil {
+			return nil, err
+		}
+		session.serverHandle, err = rc4.NewCipher(sealKey(flags, session.exportedSessionKey, false))
+		if err != nil {
+			return nil, err
+		}
+
+		c.session = session
+		return amsg, nil
+	}
+
+	{
 		var err error
 		var h hash.Hash
 
@@ -311,6 +383,12 @@ func (c *Client) Authenticate(cmsg []byte) (amsg []byte, err error) {
 	}
 
 	return amsg, nil
+}
+
+// Anonymous reports whether the client performs anonymous (null session)
+// authentication: no user name, password or hash.
+func (c *Client) Anonymous() bool {
+	return c.User == "" && c.Password == "" && c.Hash == nil
 }
 
 func (c *Client) Session() *Session {

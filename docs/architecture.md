@@ -57,6 +57,7 @@ SMB transport and file access.
 Responsibilities:
 
 - authenticate with a password, a precomputed NT hash (`--smb-auth ntlm-hash`), Kerberos (`--smb-auth kerberos`), or without credentials as a null session or guest (`--null-session`, `--guest`)
+- read self-hosted SharePoint sites through the REST API (`internal/sharepoint`, `--sharepoint`); each site is scanned as a share, libraries are its top folders, and earlier file versions are read under their `_vti_history` URL
 - bound every SMB operation with an idle timeout so an unresponsive host cannot stall a scan (`--smb-timeout`)
 - enumerate shares
 - collect share metadata

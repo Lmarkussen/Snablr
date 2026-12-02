@@ -45,6 +45,8 @@ type ScanOptions struct {
 	StealthReadSensitive       bool
 	Workstation                string
 	ShareWordlist              string
+	SharePoint                 []string
+	SharePointVersions         *int
 	FileDelay                  string
 	HostDelay                  string
 	ReachabilityTimeoutSeconds int

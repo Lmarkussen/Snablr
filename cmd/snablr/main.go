@@ -331,6 +331,10 @@ func runScan(args []string) error {
 	workstation := fs.String("workstation", "", "Client computer name sent in NTLM authentication (default: none)")
 	nullSession := fs.Bool("null-session", false, "Log on anonymously (null session) with no user name or password; needs --targets or --targets-file")
 	guest := fs.Bool("guest", false, "Log on as a guest: --username (default Guest) with an empty password; needs --targets or --targets-file")
+	var sharePointSites multiValueFlag
+	fs.Var(&sharePointSites, "sharepoint", "SharePoint site URL to scan through the REST API, for example http://intranet; may be repeated or comma-separated")
+	var sharePointVersions optionalIntFlag
+	fs.Var(&sharePointVersions, "sharepoint-versions", "Earlier versions read per SharePoint file (default 5; 0 reads none)")
 	shareWordlist := fs.String("share-wordlist", "", "File of share names a null or guest scan tries when a host refuses to list its shares (replaces the built-in list)")
 	fileDelay := fs.String("file-delay", "", "Random delay before each share connection, directory listing and file open, for example 500ms-2s")
 	hostDelay := fs.String("host-delay", "", "Random delay between hosts, for example 10s-60s")
@@ -473,9 +477,25 @@ func runScan(args []string) error {
 		StealthReadSensitive:       *stealthReadSensitive,
 		Workstation:                *workstation,
 		ShareWordlist:              *shareWordlist,
+		SharePoint:                 splitSharePointSites(sharePointSites),
+		SharePointVersions:         sharePointVersions.ptr(),
 		FileDelay:                  *fileDelay,
 		HostDelay:                  *hostDelay,
 	})
+}
+
+// splitSharePointSites accepts repeated and comma-separated --sharepoint
+// values.
+func splitSharePointSites(values []string) []string {
+	var sites []string
+	for _, value := range values {
+		for _, site := range strings.Split(value, ",") {
+			if site = strings.TrimSpace(site); site != "" {
+				sites = append(sites, site)
+			}
+		}
+	}
+	return sites
 }
 
 // resolveCredentialFreeMode turns --null-session and --guest into the SMB
@@ -925,6 +945,7 @@ func scanHelpGroups(advanced bool) []scanHelpGroup {
 		{Title: "Target and scope", Flags: []string{"targets", "targets-file", "share", "path", "exclude-share", "exclude-path"}},
 		{Title: "Authentication", Flags: []string{"username", "password", "user", "pass", "auth", "smb-auth", "domain", "dc", "no-ldap", "list-shares"}},
 		{Title: "Without credentials", Flags: []string{"null-session", "guest", "share-wordlist"}},
+		{Title: "SharePoint", Flags: []string{"sharepoint", "sharepoint-versions"}},
 		{Title: "Persistence and execution", Flags: []string{"resume", "force-rescan", "sqlite-state-file", "dbname", "flushdb", "worker-count", "low-memory", "max-scan-time"}},
 		{Title: "Output", Flags: []string{"no-outfile", "scanned-targets-out", "no-tui", "no-color"}},
 		{Title: "Stealth", Flags: []string{"stealth", "workstation", "file-delay", "host-delay", "stealth-read-sensitive"}},

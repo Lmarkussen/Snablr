@@ -73,6 +73,11 @@ type ScanConfig struct {
 	// ShareWordlist replaces the built-in share names a null or guest scan
 	// tries when a host refuses to list its shares.
 	ShareWordlist string `yaml:"share_wordlist"`
+	// SharePoint lists SharePoint site URLs to scan through the REST API.
+	SharePoint []string `yaml:"sharepoint"`
+	// SharePointVersions is the number of earlier versions read per
+	// SharePoint file; zero reads none. Nil uses the default.
+	SharePointVersions *int `yaml:"sharepoint_versions"`
 	// Stealth lowers the scan's footprint on the targets; see ApplyStealth.
 	Stealth bool `yaml:"stealth"`
 	// StealthReadSensitive reads files stealth mode otherwise reports by

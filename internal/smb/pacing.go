@@ -123,3 +123,16 @@ func (c *Client) walkPrefetch() int {
 	}
 	return dirPrefetchInFlight
 }
+
+// Pacer spaces operations by random delays. It wraps the pacing the SMB
+// client uses so other clients (SharePoint) pace the same way.
+type Pacer struct{ p *pacer }
+
+// NewPacer returns a pacer without delays.
+func NewPacer() *Pacer { return &Pacer{p: newPacer()} }
+
+// Set changes the delay range.
+func (p *Pacer) Set(pacing Pacing) { p.p.set(pacing) }
+
+// Wait blocks until a random delay has passed since the previous operation.
+func (p *Pacer) Wait(ctx context.Context) error { return p.p.wait(ctx) }

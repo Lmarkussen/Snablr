@@ -146,7 +146,7 @@ These modes need `--targets` or `--targets-file` (LDAP and DFS discovery need cr
 
 ### SharePoint
 
-`--sharepoint URL` (repeatable or comma-separated; `sharepoint:` in config) scans self-hosted SharePoint sites through the REST API (`/_api`) with the same credentials as SMB: a password or NT hash over NTLM (`--null-session` sends anonymous requests; Kerberos is not supported for SharePoint yet).
+`--sharepoint URL` (repeatable or comma-separated; `sharepoint:` in config) scans self-hosted SharePoint sites through the REST API (`/_api`) with the same credentials as SMB: a password or NT hash over NTLM, Kerberos from a FILE ccache with `--smb-auth kerberos` (the ticket is for `HTTP/<host of the URL>`, so use host names, not addresses; `--smb-spn HTTP/...` overrides it), or anonymous requests with `--null-session`.
 
 ```bash
 snablr scan --sharepoint http://intranet,http://intranet/sites/hr --username 'CORP\user' --password '<password>'

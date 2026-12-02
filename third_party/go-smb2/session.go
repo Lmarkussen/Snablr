@@ -21,6 +21,13 @@ import (
 
 func sessionSetup(conn *conn, i Initiator, ctx context.Context) (*session, error) {
 	spnego := newSpnegoClient([]Initiator{i})
+	// Windows and Samba grant an anonymous logon without setting
+	// SMB2_SESSION_FLAG_IS_NULL, yet never sign it, so the client marks the
+	// session as a null session itself (as Samba's client does).
+	var localFlags uint16
+	if isAnonymousMechanism(i) {
+		localFlags = SMB2_SESSION_FLAG_IS_NULL
+	}
 
 	outputToken, _, err := spnego.initSecContext()
 	if err != nil {
@@ -83,15 +90,11 @@ func sessionSetup(conn *conn, i Initiator, ctx context.Context) (*session, error
 		}
 
 		if s == nil {
-			sessionFlags := r.SessionFlags()
-			if conn.requireSigning {
-				if sessionFlags&SMB2_SESSION_FLAG_IS_GUEST != 0 {
-					return nil, &InvalidResponseError{"guest account doesn't support signing"}
-				}
-				if sessionFlags&SMB2_SESSION_FLAG_IS_NULL != 0 {
-					return nil, &InvalidResponseError{"anonymous account doesn't support signing"}
-				}
-			}
+			// Guest and null sessions have no session key and are never signed
+			// (MS-SMB2 3.3.5.5.3), even when the server requires signing for
+			// authenticated sessions. The server decides whether it accepts
+			// them; tryVerify and the send path exempt them from signing.
+			sessionFlags := r.SessionFlags() | localFlags
 			s = &session{
 				conn:           conn,
 				treeConnTables: make(map[uint32]*treeConn),
@@ -140,7 +143,7 @@ func sessionSetup(conn *conn, i Initiator, ctx context.Context) (*session, error
 			if err := s.verifySessionSetupResponse(pkt); err != nil {
 				return nil, err
 			}
-			s.sessionFlags = r.SessionFlags()
+			s.sessionFlags = r.SessionFlags() | localFlags
 			s.enableSession()
 			return s, nil
 		}
@@ -191,7 +194,7 @@ func sessionSetup(conn *conn, i Initiator, ctx context.Context) (*session, error
 		if r.IsInvalid() || NtStatus(PacketCodec(pkt).Status()) != STATUS_SUCCESS {
 			return nil, &InvalidResponseError{"broken session setup response format"}
 		}
-		s.sessionFlags = r.SessionFlags()
+		s.sessionFlags = r.SessionFlags() | localFlags
 		return s, nil
 	}
 	return nil, &InvalidResponseError{"SMB session setup exceeded continuation limit"}
@@ -296,6 +299,11 @@ func smbSessionKey(key []byte) ([]byte, error) {
 
 func (s *session) installSecurity(spnego *spnegoClient) error {
 	if s.sessionFlags&(SMB2_SESSION_FLAG_IS_GUEST|SMB2_SESSION_FLAG_IS_NULL) != 0 {
+		return nil
+	}
+	if spnego.selectedMech != nil && isAnonymousMechanism(spnego.selectedMech) {
+		// An anonymous logon establishes no key. The final response marks
+		// the session as a null session, which is never signed.
 		return nil
 	}
 

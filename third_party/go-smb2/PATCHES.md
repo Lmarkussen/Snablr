@@ -25,7 +25,21 @@ them: a reply such as STATUS_STOPPED_ON_SYMLINK for a directory junction was
 rejected as a broken response. Share enumeration can also request level 2
 (`Session.ListSharePaths`), which returns each share's local path to
 administrators; the request now selects the container that matches the
-requested level. The upstream
+requested level.
+
+Anonymous (null session) and guest logons are supported. An `NTLMInitiator`
+without user name, password or hash sends an anonymous AUTHENTICATE message
+as Windows and Samba clients do: empty LM and NT responses, the session key
+exchanged under the anonymous Z(16) base key, and a MIC (Windows rejects the
+Z(1) LM response variant with STATUS_INVALID_PARAMETER). Windows and Samba
+grant such a logon without setting SMB2_SESSION_FLAG_IS_NULL, so the client
+marks the session as a null session itself and never signs it. Guest and null
+sessions are no longer refused when the server requires signing, and unsigned
+SESSION_SETUP responses are accepted when they report a failure (which
+carries no session) or grant a guest or null session; a failed logon on a
+server that requires signing therefore reports its status (for example
+STATUS_LOGON_FAILURE) instead of "signing required". `Session.IsGuest` and
+`Session.IsAnonymous` report how the session was granted. The upstream
 BSD 3-Clause license and copyright notice are preserved in `LICENSE`.
 
 The changes were implemented independently from SMB protocol semantics. This

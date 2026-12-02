@@ -78,6 +78,12 @@ type ScanConfig struct {
 	// SharePointVersions is the number of earlier versions read per
 	// SharePoint file; zero reads none. Nil uses the default.
 	SharePointVersions *int `yaml:"sharepoint_versions"`
+	// DiscoverSharePoint finds SharePoint web applications and sites
+	// through Active Directory and SharePoint search.
+	DiscoverSharePoint bool `yaml:"discover_sharepoint"`
+	// SharePointDNS is the DNS server (a domain controller) that resolves
+	// SharePoint host names the system resolver cannot.
+	SharePointDNS string `yaml:"sharepoint_dns"`
 	// Stealth lowers the scan's footprint on the targets; see ApplyStealth.
 	Stealth bool `yaml:"stealth"`
 	// StealthReadSensitive reads files stealth mode otherwise reports by

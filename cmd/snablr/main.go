@@ -333,6 +333,7 @@ func runScan(args []string) error {
 	guest := fs.Bool("guest", false, "Log on as a guest: --username (default Guest) with an empty password; needs --targets or --targets-file")
 	var sharePointSites multiValueFlag
 	fs.Var(&sharePointSites, "sharepoint", "SharePoint site URL to scan through the REST API, for example http://intranet; may be repeated or comma-separated")
+	discoverSharePoint := fs.Bool("discover-sharepoint", false, "Find SharePoint servers through AD DNS records, HTTP SPNs and computer names, confirm them over HTTP, and scan the sites their search lists")
 	var sharePointVersions optionalIntFlag
 	fs.Var(&sharePointVersions, "sharepoint-versions", "Earlier versions read per SharePoint file (default 5; 0 reads none)")
 	shareWordlist := fs.String("share-wordlist", "", "File of share names a null or guest scan tries when a host refuses to list its shares (replaces the built-in list)")
@@ -479,6 +480,7 @@ func runScan(args []string) error {
 		ShareWordlist:              *shareWordlist,
 		SharePoint:                 splitSharePointSites(sharePointSites),
 		SharePointVersions:         sharePointVersions.ptr(),
+		DiscoverSharePoint:         *discoverSharePoint,
 		FileDelay:                  *fileDelay,
 		HostDelay:                  *hostDelay,
 	})
@@ -945,7 +947,7 @@ func scanHelpGroups(advanced bool) []scanHelpGroup {
 		{Title: "Target and scope", Flags: []string{"targets", "targets-file", "share", "path", "exclude-share", "exclude-path"}},
 		{Title: "Authentication", Flags: []string{"username", "password", "user", "pass", "auth", "smb-auth", "domain", "dc", "no-ldap", "list-shares"}},
 		{Title: "Without credentials", Flags: []string{"null-session", "guest", "share-wordlist"}},
-		{Title: "SharePoint", Flags: []string{"sharepoint", "sharepoint-versions"}},
+		{Title: "SharePoint", Flags: []string{"sharepoint", "discover-sharepoint", "sharepoint-versions"}},
 		{Title: "Persistence and execution", Flags: []string{"resume", "force-rescan", "sqlite-state-file", "dbname", "flushdb", "worker-count", "low-memory", "max-scan-time"}},
 		{Title: "Output", Flags: []string{"no-outfile", "scanned-targets-out", "no-tui", "no-color"}},
 		{Title: "Stealth", Flags: []string{"stealth", "workstation", "file-delay", "host-delay", "stealth-read-sensitive"}},

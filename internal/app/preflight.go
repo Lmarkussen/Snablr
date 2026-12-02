@@ -336,7 +336,7 @@ func scanPreflightValidators(cfg config.Config, logger *logx.Logger) []preflight
 
 func requiresLDAPPreflight(scanCfg config.ScanConfig) bool {
 	hasExplicitTargets := len(scanCfg.Targets) > 0 || strings.TrimSpace(scanCfg.TargetsFile) != "" || len(scanCfg.SharePoint) > 0
-	return (!scanCfg.NoLDAP && !hasExplicitTargets) || scanCfg.DiscoverDFS
+	return (!scanCfg.NoLDAP && !hasExplicitTargets && !scanCfg.DiscoverSharePoint) || scanCfg.DiscoverDFS || scanCfg.DiscoverSharePoint
 }
 
 func sleepWithContext(ctx context.Context, duration time.Duration) error {

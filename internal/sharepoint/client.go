@@ -56,6 +56,9 @@ type Options struct {
 	UserAgent string
 	// Transport replaces the HTTP transport (tests).
 	Transport http.RoundTripper
+	// Dial replaces the dialer, for example to resolve names through the
+	// domain controller (NewDialer).
+	Dial DialFunc
 }
 
 // Client reads SharePoint sites of one web application origin.
@@ -139,9 +142,13 @@ func (c *Client) ConnectWithAuth(host string, auth smb.Auth) error {
 	}
 	base := c.opts.Transport
 	if base == nil {
+		dial := c.opts.Dial
+		if dial == nil {
+			dial = (&net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second}).DialContext
+		}
 		base = &http.Transport{
 			Proxy:               nil,
-			DialContext:         (&net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
+			DialContext:         dial,
 			MaxConnsPerHost:     1, // NTLM authenticates the connection
 			MaxIdleConnsPerHost: 1,
 			IdleConnTimeout:     90 * time.Second,

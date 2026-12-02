@@ -22,7 +22,10 @@ func sharePointVersions(scan config.ScanConfig) int {
 
 // validateSharePointTargets checks the --sharepoint site URLs.
 func validateSharePointTargets(scan config.ScanConfig) error {
-	if len(scan.SharePoint) == 0 {
+	if err := validateSharePointDiscovery(scan); err != nil {
+		return err
+	}
+	if len(scan.SharePoint) == 0 && !scan.DiscoverSharePoint {
 		if scan.SharePointVersions != nil {
 			return fmt.Errorf("--sharepoint-versions is only used with --sharepoint")
 		}
@@ -33,11 +36,11 @@ func validateSharePointTargets(scan config.ScanConfig) error {
 			return fmt.Errorf("--sharepoint: %w", err)
 		}
 	}
+	if strings.EqualFold(strings.TrimSpace(scan.SMBAuth), string(smb.AuthModeKerberos)) {
+		return fmt.Errorf("SharePoint scanning does not support Kerberos yet; use a password or NT hash")
+	}
 	if sharePointVersions(scan) < 0 {
 		return fmt.Errorf("--sharepoint-versions cannot be negative")
-	}
-	if strings.EqualFold(strings.TrimSpace(scan.SMBAuth), string(smb.AuthModeKerberos)) {
-		return fmt.Errorf("--sharepoint does not support Kerberos yet; use a password or NT hash")
 	}
 	return nil
 }
@@ -45,7 +48,7 @@ func validateSharePointTargets(scan config.ScanConfig) error {
 // sharePointOnly reports a scan of SharePoint sites without SMB targets: no
 // SMB hosts are resolved or discovered.
 func sharePointOnly(scan config.ScanConfig) bool {
-	return len(scan.SharePoint) > 0 && len(scan.Targets) == 0 && strings.TrimSpace(scan.TargetsFile) == ""
+	return (len(scan.SharePoint) > 0 || scan.DiscoverSharePoint) && len(scan.Targets) == 0 && strings.TrimSpace(scan.TargetsFile) == ""
 }
 
 // sharePointHosts returns one planned host per SharePoint web application
@@ -82,7 +85,7 @@ func newScanClientForHost(host string, scan config.ScanConfig) scanClient {
 			sites = append(sites, site)
 		}
 	}
-	opts := sharepoint.Options{Sites: sites, MaxVersions: sharePointVersions(scan)}
+	opts := sharepoint.Options{Sites: sites, MaxVersions: sharePointVersions(scan), Dial: sharepoint.NewDialer(firstNonEmpty(scan.SharePointDNS, scan.DomainController), scan.Domain)}
 	if scan.Stealth {
 		opts.UserAgent = stealthUserAgent
 	}

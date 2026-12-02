@@ -56,7 +56,7 @@ SMB transport and file access.
 
 Responsibilities:
 
-- authenticate with a password, a precomputed NT hash (`--smb-auth ntlm-hash`), or Kerberos (`--smb-auth kerberos`)
+- authenticate with a password, a precomputed NT hash (`--smb-auth ntlm-hash`), Kerberos (`--smb-auth kerberos`), or without credentials as a null session or guest (`--null-session`, `--guest`)
 - bound every SMB operation with an idle timeout so an unresponsive host cannot stall a scan (`--smb-timeout`)
 - enumerate shares
 - collect share metadata

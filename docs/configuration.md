@@ -135,6 +135,15 @@ snablr scan --targets fileserver.example.com --no-ldap --smb-auth kerberos --ker
 
 SMB Kerberos requires a hostname or explicit `smb_spn` for IP targets, does not fall back to NTLM, and does not accept a password or NT hash in Kerberos mode.
 
+Without credentials, scan as a null session (`--null-session`, `smb_auth: null`) or as a guest (`--guest`, `smb_auth: guest`; `--username` defaults to `Guest` and the password is empty):
+
+```bash
+snablr scan --targets-file hosts.txt --null-session
+snablr scan --targets-file hosts.txt --guest --username nosuchuser
+```
+
+These modes need `--targets` or `--targets-file` (LDAP and DFS discovery need credentials) and skip the credential preflight, since one host refusing the logon says nothing about the others. Every share read this way is reported as a high, actionable "Share Readable Without Credentials" finding. When a host refuses to list its shares, which Windows does for null sessions, Snablr tries about a hundred common share names (Windows roles, NAS products, scanners, backups and common English and Norwegian share names). `--share-wordlist FILE` (`share_wordlist`, one name per line, `#` comments) replaces that list, and `--share` connects to the named shares only. Stealth mode does not guess unless `--share-wordlist` is given. A guest logon with a user name that exists (such as an enabled `Guest` account) is granted as a normal session; the finding records how the server granted it. Null sessions appear as ANONYMOUS LOGON (event 4624) in the target's security log.
+
 ### LDAP Discovery
 
 - `no_ldap`

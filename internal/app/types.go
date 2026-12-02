@@ -44,6 +44,7 @@ type ScanOptions struct {
 	Stealth                    bool
 	StealthReadSensitive       bool
 	Workstation                string
+	ShareWordlist              string
 	FileDelay                  string
 	HostDelay                  string
 	ReachabilityTimeoutSeconds int

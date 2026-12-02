@@ -92,6 +92,9 @@ func applyScanOverrides(cfg *config.Config, opts ScanOptions) {
 	if strings.TrimSpace(opts.SMBAuth) != "" {
 		cfg.Scan.SMBAuth = opts.SMBAuth
 	}
+	if strings.TrimSpace(opts.ShareWordlist) != "" {
+		cfg.Scan.ShareWordlist = opts.ShareWordlist
+	}
 	if strings.TrimSpace(opts.Username) != "" {
 		cfg.Scan.Username = opts.Username
 	}
@@ -333,6 +336,15 @@ func validateScanConfig(cfg config.Config) error {
 	if smbAuthMode == "" {
 		smbAuthMode = string(smb.AuthModePassword)
 	}
+	if smb.CredentialFree(smb.AuthMode(smbAuthMode)) {
+		if err := validateCredentialFreeScan(cfg.Scan, smb.AuthMode(smbAuthMode)); err != nil {
+			return err
+		}
+		return validateScanLimits(cfg)
+	}
+	if strings.TrimSpace(cfg.Scan.ShareWordlist) != "" {
+		return fmt.Errorf("--share-wordlist is only used with --null-session or --guest")
+	}
 	if smbAuthMode == string(smb.AuthModeKerberos) {
 		ccache, err := smbkerberos.ResolveCCache(cfg.Scan.KerberosCCache)
 		if err != nil {
@@ -353,7 +365,7 @@ func validateScanConfig(cfg config.Config) error {
 		}
 	}
 	if smbAuthMode != string(smb.AuthModePassword) && smbAuthMode != string(smb.AuthModeNTHash) && smbAuthMode != string(smb.AuthModeKerberos) {
-		return fmt.Errorf("unsupported SMB authentication mode %q: use password, ntlm-hash, or kerberos", cfg.Scan.SMBAuth)
+		return fmt.Errorf("unsupported SMB authentication mode %q: use password, ntlm-hash, kerberos, null, or guest", cfg.Scan.SMBAuth)
 	}
 	if strings.TrimSpace(cfg.Scan.Username) == "" && smbAuthMode != string(smb.AuthModeKerberos) {
 		if authMode == discovery.AuthModeKerberos {
@@ -382,6 +394,42 @@ func validateScanConfig(cfg config.Config) error {
 		}
 		return fmt.Errorf("missing SMB password: set scan.password in config or pass --password (run `snablr scan --help` for examples)")
 	}
+	return validateScanLimits(cfg)
+}
+
+// validateCredentialFreeScan checks a null-session or guest scan. Without
+// credentials there is no LDAP discovery, so targets must be given.
+func validateCredentialFreeScan(scan config.ScanConfig, mode smb.AuthMode) error {
+	flagName := "--null-session"
+	if mode == smb.AuthModeGuest {
+		flagName = "--guest"
+	}
+	if len(scan.Targets) == 0 && strings.TrimSpace(scan.TargetsFile) == "" {
+		return fmt.Errorf("%s needs targets: pass --targets or --targets-file (LDAP discovery needs credentials)", flagName)
+	}
+	if scan.DiscoverDFS {
+		return fmt.Errorf("%s cannot be combined with --discover-dfs: DFS discovery uses LDAP and needs credentials", flagName)
+	}
+	if scan.Password != "" || scan.NTHash != "" {
+		return fmt.Errorf("%s takes no password or NT hash", flagName)
+	}
+	if strings.TrimSpace(scan.KerberosCCache) != "" {
+		return fmt.Errorf("%s cannot be combined with Kerberos", flagName)
+	}
+	if mode == smb.AuthModeNull && (strings.TrimSpace(scan.Username) != "" || strings.TrimSpace(scan.Domain) != "") {
+		return fmt.Errorf("--null-session takes no user name or domain; use --guest --username NAME to log on as a guest user")
+	}
+	if strings.TrimSpace(scan.ShareWordlist) != "" {
+		if _, err := loadShareWordlist(scan.ShareWordlist); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// validateScanLimits checks the scan settings shared by every authentication
+// mode.
+func validateScanLimits(cfg config.Config) error {
 	if _, err := cfg.Scan.MaxScanDuration(); err != nil {
 		return err
 	}

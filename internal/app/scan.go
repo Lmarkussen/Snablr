@@ -106,6 +106,7 @@ func RunScan(ctx context.Context, opts ScanOptions) (err error) {
 	cfg.Scan.WorkerCount = scanner.ResolveWorkerCount(cfg.Scan.WorkerCount)
 	logger.Infof("using %d file scan worker(s)", cfg.Scan.WorkerCount)
 	logStealthSummary(cfg, logger)
+	logCredentialFreeSummary(cfg.Scan, logger)
 
 	scanCtx := ctx
 	var timeoutCancel context.CancelFunc
@@ -753,16 +754,29 @@ func scanHost(ctx context.Context, host, source string, dfsTargets []discovery.D
 		return fmt.Errorf("%s: connect failed: %w", host, err)
 	}
 
+	credentialFree := credentialFreeLogon(cfg.Scan)
+	shareOrigin := "listed by the host"
 	shares, filteredShares, err := listShareCandidates(client, cfg.Scan)
 	if err != nil {
 		if len(cfg.Scan.Share) == 0 {
-			return fmt.Errorf("%s: list shares failed: %w", host, err)
+			guessed, skipped, tried, guessErr := guessShareCandidates(client, cfg.Scan, err)
+			if guessErr != nil {
+				return fmt.Errorf("%s: list shares failed: %w; share name guessing failed: %v", host, err, guessErr)
+			}
+			if tried == 0 {
+				return fmt.Errorf("%s: list shares failed: %w", host, err)
+			}
+			logger.Infof("%s: host refused to list its shares (%v); %d of %d guessed share names are readable", host, err, len(guessed), tried)
+			shares, filteredShares = guessed, skipped
+			shareOrigin = "found by guessing its name (the host refused to list its shares)"
+		} else {
+			shares = configuredShareFallback(cfg.Scan)
+			if len(shares) == 0 {
+				return fmt.Errorf("%s: list shares failed: %w", host, err)
+			}
+			logger.Warnf("%s: share enumeration unavailable; using explicitly configured share(s)", host)
+			shareOrigin = "named with --share (the host refused to list its shares)"
 		}
-		shares = configuredShareFallback(cfg.Scan)
-		if len(shares) == 0 {
-			return fmt.Errorf("%s: list shares failed: %w", host, err)
-		}
-		logger.Warnf("%s: share enumeration unavailable; using explicitly configured share(s)", host)
 	}
 
 	dfsHints := dfsHintsForHost(host, dfsTargets)
@@ -1142,6 +1156,17 @@ func scanHost(ctx context.Context, host, source string, dfsTargets []discovery.D
 			shareScheduler.complete()
 			continue
 		}
+		if credentialFree != "" {
+			finding := scanner.CredentialFreeShareFinding(sensitiveFolderBase(host, shareName, sharePlan, shareInfoByName, hasDFSHint, dfsHint), credentialFree, clientSessionKind(client), credentialFreeShareOrigin(shareOrigin, shareName, cfg.Scan))
+			if err := emitShareFinding(poolCtx, jobs, finding, stateManager, logger); err != nil {
+				if stateManager != nil {
+					stateManager.AbortShare(host, shareName)
+				}
+				walkErrs = append(walkErrs, fmt.Errorf("%s/%s: %w", host, shareName, err))
+				shareScheduler.complete()
+				continue
+			}
+		}
 		if stateManager != nil {
 			stateManager.FinishShareEnumeration(host, shareName)
 		}
@@ -1216,6 +1241,10 @@ func smbAuthForHost(host string, cfg config.ScanConfig) (smb.Auth, error) {
 func smbAuthForMode(host string, cfg config.ScanConfig) (smb.Auth, error) {
 	smbAuthMode := strings.ToLower(strings.TrimSpace(cfg.SMBAuth))
 	switch smb.AuthMode(smbAuthMode) {
+	case smb.AuthModeNull:
+		return smb.NewNullAuth(), nil
+	case smb.AuthModeGuest:
+		return smb.NewGuestAuth(cfg.Username, cfg.Domain), nil
 	case smb.AuthModeNTHash:
 		return smb.NewNTHashAuth(cfg.Username, cfg.Domain, cfg.NTHash)
 	case smb.AuthModeKerberos:

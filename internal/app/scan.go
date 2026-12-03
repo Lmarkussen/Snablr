@@ -1129,6 +1129,7 @@ func scanHost(ctx context.Context, host, source string, dfsTargets []discovery.D
 				Extension:          remote.Extension,
 				Source:             fileSource,
 				PrioritizeADShares: cfg.Scan.PrioritizeADShares,
+				ScopePath:          remote.ScopePath,
 			})
 			fileIndex[strings.ToLower(remote.Path)] = remote
 			if len(fileInputs) >= sharePlanningBatchSize {

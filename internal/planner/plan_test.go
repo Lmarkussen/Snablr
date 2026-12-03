@@ -102,3 +102,15 @@ func TestPlanPathFiltersAreCaseInsensitive(t *testing.T) {
 		t.Fatalf("unexpected filtered file plan: %#v", filePlan)
 	}
 }
+
+func TestPlanPathFiltersUseScopePath(t *testing.T) {
+	t.Parallel()
+
+	version := FileInput{Host: "http://sp", Share: "/", Path: "_vti_history/512/Docs/Rutiner/vpn.txt", Extension: ".txt", ScopePath: "Docs/Rutiner/vpn.txt"}
+	if planned := PlanFiles([]FileInput{version}, FilterOptions{IncludePaths: []string{"Docs"}, MaxDepth: 2}); len(planned) != 1 {
+		t.Fatalf("version of an included file planned %d times, want 1", len(planned))
+	}
+	if planned := PlanFiles([]FileInput{version}, FilterOptions{ExcludePaths: []string{"Docs/Rutiner"}}); len(planned) != 0 {
+		t.Fatalf("version of an excluded file was planned")
+	}
+}

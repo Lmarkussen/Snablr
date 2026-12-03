@@ -126,6 +126,10 @@ type RemoteFile struct {
 	ModifiedAt time.Time
 	IsDir      bool
 	Extension  string
+	// ScopePath, when set, is the path the scan's path filters and depth
+	// apply to instead of Path: for a SharePoint file version, the path of
+	// the current file.
+	ScopePath string
 }
 
 type ShareInfo struct {

@@ -375,3 +375,28 @@ func TestConnectStopsAtRejectedCredentials(t *testing.T) {
 	}
 }
 
+func TestVersionsFollowTheirFileThroughPathFilters(t *testing.T) {
+	srv := httptest.NewServer(newFake())
+	defer srv.Close()
+	c := connect(t, srv, "/")
+	if _, err := c.ListShares(); err != nil {
+		t.Fatal(err)
+	}
+	walk := func(opts smb.WalkOptions) string {
+		var got []string
+		if err := c.WalkShareWithOptions("/", opts, func(f smb.RemoteFile) error {
+			got = append(got, f.Path+"@"+f.ScopePath)
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(got, ",")
+	}
+	want := "Docs/Rutiner/vpn oppsett.txt@,_vti_history/512/Docs/Rutiner/vpn oppsett.txt@Docs/Rutiner/vpn oppsett.txt"
+	if got := walk(smb.WalkOptions{IncludePaths: []string{"Docs/Rutiner"}, MaxDepth: 2}); got != want {
+		t.Fatalf("include+depth walk = %s\nwant %s", got, want)
+	}
+	if got := walk(smb.WalkOptions{ExcludePaths: []string{"Docs/Rutiner"}}); got != "Docs/readme.txt@" {
+		t.Fatalf("exclude walk = %s", got)
+	}
+}

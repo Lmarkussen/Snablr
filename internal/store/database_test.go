@@ -56,6 +56,21 @@ func TestResetDatabaseClearsSnablrDataWithoutReplacingFile(t *testing.T) {
 	if err := state.Close(); err != nil {
 		t.Fatal(err)
 	}
+	// Correlation and derived-finding state reference the scan too.
+	seed, err := sql.Open("sqlite3", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, stmt := range []string{
+		`INSERT INTO derived_state (scan_id, status, started_at) VALUES ('legacy-internal', 'complete', '2026-01-01T00:00:00Z')`,
+		`INSERT INTO derived_findings (scan_id, correlation_key, payload) VALUES ('legacy-internal', 'k', '{}')`,
+		`INSERT INTO correlation_state_rows (scan_id, family, group_key, slot, priority, severity_rank, file_path, payload) VALUES ('legacy-internal', 'f', 'g', 's', 1, 1, 'p', '{}')`,
+	} {
+		if _, err := seed.Exec(stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = seed.Close()
 	before, err := os.Stat(path)
 	if err != nil {
 		t.Fatal(err)
@@ -75,7 +90,7 @@ func TestResetDatabaseClearsSnablrDataWithoutReplacingFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	for _, table := range []string{"scans", "targets", "scan_labels"} {
+	for _, table := range []string{"scans", "targets", "scan_labels", "derived_state", "derived_findings", "correlation_state_rows"} {
 		var count int
 		if err := db.QueryRow("SELECT COUNT(*) FROM " + table).Scan(&count); err != nil {
 			t.Fatal(err)

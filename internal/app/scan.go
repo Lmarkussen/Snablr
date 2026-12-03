@@ -552,7 +552,10 @@ func RunScan(ctx context.Context, opts ScanOptions) (err error) {
 			}
 			return err
 		}
-		if !cfg.Scan.ForceRescan && (sqliteAuthority || !incrementalEnabled) && stateManager != nil && stateManager.ShouldSkipHost(target.Host) {
+		// A SharePoint origin is never skipped as a whole: the sites to scan
+		// on it can change between runs (another --sharepoint URL, discovery),
+		// and completed sites are skipped one by one as shares.
+		if !cfg.Scan.ForceRescan && (sqliteAuthority || !incrementalEnabled) && stateManager != nil && !sharepoint.IsHost(target.Host) && stateManager.ShouldSkipHost(target.Host) {
 			logger.Infof("resume: skipping completed host %s", target.Host)
 			output.MarkTargetProcessed(sink)
 			if progress != nil {

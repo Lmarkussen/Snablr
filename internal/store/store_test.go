@@ -454,6 +454,34 @@ func TestRecordCredentialPersistsBoundedCrossFileCorrelation(t *testing.T) {
 	}
 }
 
+// The same credential at the same relative path on two shares keeps both
+// sources.
+func TestRecordCredentialKeepsEachSourceShare(t *testing.T) {
+	t.Parallel()
+	state, path := openTestStore(t)
+	defer state.Close()
+	for _, share := range []string{"ShareA", "ShareB"} {
+		if err := state.RecordCredential(credentialanalysis.Candidate{CredentialType: "password", Identity: "synthetic\\svc", Value: "same-value", Host: "host", Share: share, Path: "config/app.ini"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := state.Flush(); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite3", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var count int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM credentials`).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 2 {
+		t.Fatalf("got %d credential rows, want one per share", count)
+	}
+}
+
 type credentialSinkFindingStub struct{}
 
 func (credentialSinkFindingStub) WriteFinding(scanner.Finding) error { return nil }

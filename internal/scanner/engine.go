@@ -887,13 +887,20 @@ func (e *Engine) Run(ctx context.Context, targets []string) error {
 
 	jobs := make(chan Job, bufferSize)
 	errCh := make(chan error, 1)
+	runCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	go func() {
-		errCh <- NewWorkerPool(e, e.sink, e.log, e.recorder, e.opts.Workers).Scan(ctx, jobs)
+		err := NewWorkerPool(e, e.sink, e.log, e.recorder, e.opts.Workers).Scan(runCtx, jobs)
+		if err != nil {
+			// The pool has stopped reading jobs: release the producer.
+			cancel()
+		}
+		errCh <- err
 	}()
 
 	var enqueueErr error
 	for _, target := range targets {
-		if err := e.enqueueTarget(ctx, jobs, target); err != nil {
+		if err := e.enqueueTarget(runCtx, jobs, target); err != nil {
 			enqueueErr = err
 			break
 		}
@@ -902,11 +909,11 @@ func (e *Engine) Run(ctx context.Context, targets []string) error {
 	close(jobs)
 	workerErr := <-errCh
 
-	if enqueueErr != nil {
-		return enqueueErr
-	}
 	if workerErr != nil {
 		return workerErr
+	}
+	if enqueueErr != nil {
+		return enqueueErr
 	}
 	if e.sink != nil {
 		return e.sink.Close()

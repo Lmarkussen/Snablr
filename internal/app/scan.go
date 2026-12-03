@@ -882,11 +882,17 @@ func scanHost(ctx context.Context, host, source string, dfsTargets []discovery.D
 	defer cancel()
 
 	go func() {
-		poolErrCh <- scanner.NewWorkerPool(engine, replayed.filter(sink), logger, recorder, cfg.Scan.WorkerCount).Scan(poolCtx, jobs)
+		err := scanner.NewWorkerPool(engine, replayed.filter(sink), logger, recorder, cfg.Scan.WorkerCount).Scan(poolCtx, jobs)
+		if err != nil {
+			// The pool has stopped reading jobs: release the producer, which
+			// would otherwise block on a full queue.
+			cancel()
+		}
+		poolErrCh <- err
 	}()
 
 	var walkErrs []error
-	for {
+	for poolCtx.Err() == nil {
 		sharePlan, ok := shareScheduler.next()
 		if !ok {
 			break

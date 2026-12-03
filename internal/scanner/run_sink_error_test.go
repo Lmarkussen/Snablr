@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"snablr/internal/rules"
 	"snablr/pkg/logx"
 )
 
@@ -20,22 +21,25 @@ func (s failingSink) Close() error               { return nil }
 // A sink error stops the worker pool; Run must return it instead of
 // blocking on a queue nobody reads any more.
 func TestRunReturnsSinkErrorWithFullQueue(t *testing.T) {
-	// Not under the system temp directory: a skip rule matches /tmp paths.
-	dir, err := os.MkdirTemp(".", "sinkerr-")
-	if err != nil {
+	// One filename rule and no skip rules, so every file yields a finding
+	// wherever the test runs (the default rules skip temp directories).
+	rulesDir := t.TempDir()
+	rule := "version: 1\nname: sink-error\nrules:\n  - id: filename.sink_error_test\n    name: Sink Error Test\n    type: filename\n    pattern: '(?i)vault'\n    severity: high\n    category: credentials\n    enabled: true\n    action: report\n"
+	if err := os.WriteFile(filepath.Join(rulesDir, "rules.yml"), []byte(rule), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.RemoveAll(dir) })
-	if dir, err = filepath.Abs(dir); err != nil {
-		t.Fatal(err)
+	manager, issues, err := rules.LoadManager([]string{rulesDir}, true, rules.ManagerOptions{})
+	if err != nil || len(issues) > 0 {
+		t.Fatalf("load rules: %v %v", err, issues)
 	}
+	dir := t.TempDir()
 	for i := 0; i < 200; i++ {
-		if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("vault%03d.kdbx", i)), []byte("x"), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, fmt.Sprintf("vault%03d.txt", i)), []byte("x"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
 	sinkErr := errors.New("disk full")
-	engine := NewEngine(Options{Workers: 1}, loadOfficeRules(t), failingSink{err: sinkErr}, logx.New("error"))
+	engine := NewEngine(Options{Workers: 1}, manager, failingSink{err: sinkErr}, logx.New("error"))
 	done := make(chan error, 1)
 	go func() { done <- engine.Run(context.Background(), []string{dir}) }()
 	select {

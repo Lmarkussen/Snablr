@@ -23,6 +23,8 @@ type fakeSharePoint struct {
 	files    map[string]string   // server-relative file URL -> content
 	history  map[string]string   // file URL -> old version content (version 512)
 	denied   map[string]bool     // server-relative prefixes answering 401
+	refused  map[string]int      // server-relative prefixes answering this status
+	noAccess map[string]bool     // server-relative prefixes answering SharePoint's 401 access-denied error
 	requests []string
 }
 
@@ -33,6 +35,20 @@ func (f *fakeSharePoint) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	for prefix := range f.denied {
 		if strings.HasPrefix(r.URL.Path, prefix) {
 			http.Error(w, "denied", http.StatusUnauthorized)
+			return
+		}
+	}
+	for prefix := range f.noAccess {
+		if strings.HasPrefix(r.URL.Path, prefix) {
+			w.Header().Set("Content-Type", "application/json;odata=nometadata")
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte(`{"odata.error":{"code":"-2147024891, System.UnauthorizedAccessException","message":{"lang":"en-US","value":"Access denied."}}}`))
+			return
+		}
+	}
+	for prefix, status := range f.refused {
+		if strings.HasPrefix(r.URL.Path, prefix) {
+			http.Error(w, "refused", status)
 			return
 		}
 	}
@@ -329,3 +345,33 @@ func TestOriginDisplayAndHelpers(t *testing.T) {
 		t.Fatal("pathAllowed mismatch")
 	}
 }
+
+func TestConnectPassesOverMissingAndForbiddenSites(t *testing.T) {
+	fake := newFake()
+	fake.refused = map[string]int{"/sites/locked/": http.StatusForbidden}
+	fake.noAccess = map[string]bool{"/sites/private/": true}
+	srv := httptest.NewServer(fake)
+	defer srv.Close()
+	c := NewClient(Options{Sites: []string{srv.URL + "/sites/private", srv.URL + "/sites/gone", srv.URL + "/sites/locked", srv.URL + "/sites/a"}})
+	c.SetOperationContext(t.Context(), 10*time.Second)
+	if err := c.ConnectWithAuth(srv.URL, smb.Auth{Mode: smb.AuthModePassword, Username: "u", Password: "p"}); err != nil {
+		t.Fatalf("connect with a readable fourth site: %v", err)
+	}
+}
+
+func TestConnectStopsAtRejectedCredentials(t *testing.T) {
+	fake := newFake()
+	fake.denied["/sites/a/"] = true
+	srv := httptest.NewServer(fake)
+	defer srv.Close()
+	c := NewClient(Options{Sites: []string{srv.URL + "/sites/a", srv.URL + "/"}})
+	c.SetOperationContext(t.Context(), 10*time.Second)
+	err := c.ConnectWithAuth(srv.URL, smb.Auth{Mode: smb.AuthModePassword, Username: "u", Password: "p"})
+	if !errors.Is(err, os.ErrPermission) {
+		t.Fatalf("connect err = %v, want permission", err)
+	}
+	if len(fake.requests) != 1 {
+		t.Fatalf("credentials sent %d times after a 401, want once: %v", len(fake.requests), fake.requests)
+	}
+}
+

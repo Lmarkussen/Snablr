@@ -10,6 +10,7 @@
 package sharepoint
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -213,19 +214,45 @@ func (c *Client) ConnectWithAuth(host string, auth smb.Auth) error {
 	var web struct {
 		ServerRelativeURL string `json:"ServerRelativeUrl"`
 	}
-	if err := c.getJSON(sites[0]+"/_api/web?$select=ServerRelativeUrl", &web); err != nil {
-		// Anonymous requests rarely get the REST API even on an anonymous
-		// site; such a site is still reported.
-		if auth.Mode == smb.AuthModeNull && errors.Is(err, os.ErrPermission) {
-			for _, site := range sites {
-				if c.answersAnonymously(site) {
-					return nil
-				}
+	// Any site the account can open proves the connection: a site that is
+	// missing or refuses the authenticated account is passed over for the
+	// next one. Any other answer, rejected credentials above all, ends the
+	// check so they are not sent again for every site.
+	var firstErr error
+	denied := false
+	for _, site := range sites {
+		err := c.getJSON(site+"/_api/web?$select=ServerRelativeUrl", &web)
+		if err == nil {
+			return nil
+		}
+		if firstErr == nil {
+			firstErr = fmt.Errorf("authenticate to %s: %w", site, err)
+		}
+		if errors.Is(err, os.ErrPermission) {
+			denied = true
+		}
+		if !siteRefused(err) {
+			break
+		}
+	}
+	// Anonymous requests rarely get the REST API even on an anonymous
+	// site; such a site is still reported.
+	if auth.Mode == smb.AuthModeNull && denied {
+		for _, site := range sites {
+			if c.answersAnonymously(site) {
+				return nil
 			}
 		}
-		return fmt.Errorf("authenticate to %s: %w", sites[0], err)
 	}
-	return nil
+	return firstErr
+}
+
+// siteRefused reports whether the server answered for one site only: the
+// site does not exist or refuses the authenticated account (403, or
+// SharePoint's 401 access-denied error).
+func siteRefused(err error) bool {
+	var status *httpStatusError
+	return errors.As(err, &status) && (status.accessDenied || status.status == http.StatusForbidden || status.status == http.StatusNotFound)
 }
 
 // ListShares returns every site (web) reachable from the configured sites:
@@ -541,7 +568,11 @@ func (c *Client) getJSON(target string, out any) error {
 	}
 	defer drain(resp)
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("GET %s: %w", target, statusError(resp.StatusCode))
+		err := statusError(resp.StatusCode)
+		if resp.StatusCode == http.StatusUnauthorized && accessDeniedBody(resp.Body) {
+			err.(*httpStatusError).accessDenied = true
+		}
+		return fmt.Errorf("GET %s: %w", target, err)
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<20)).Decode(out); err != nil {
 		return fmt.Errorf("GET %s: decode: %w", target, err)
@@ -626,13 +657,42 @@ func retryAfter(value string) time.Duration {
 func statusError(status int) error {
 	switch status {
 	case http.StatusUnauthorized, http.StatusForbidden, http.StatusFound:
-		return fmt.Errorf("HTTP %d: %w", status, os.ErrPermission)
+		return &httpStatusError{status: status, kind: os.ErrPermission}
 	case http.StatusNotFound:
-		return fmt.Errorf("HTTP %d: %w", status, os.ErrNotExist)
+		return &httpStatusError{status: status, kind: os.ErrNotExist}
 	default:
-		return fmt.Errorf("HTTP %d", status)
+		return &httpStatusError{status: status}
 	}
 }
+
+// httpStatusError is an HTTP status answer; it wraps os.ErrPermission or
+// os.ErrNotExist where those apply.
+type httpStatusError struct {
+	status int
+	kind   error
+	// accessDenied marks a 401 that SharePoint itself sent to an
+	// authenticated account without access, as opposed to rejected
+	// credentials.
+	accessDenied bool
+}
+
+// accessDeniedBody reports whether a 401 body is SharePoint's REST error for
+// an authenticated account without access to the resource
+// ("-2147024891, System.UnauthorizedAccessException"). A 401 for rejected
+// credentials comes without it.
+func accessDeniedBody(body io.Reader) bool {
+	data, _ := io.ReadAll(io.LimitReader(body, 4096))
+	return bytes.Contains(data, []byte("System.UnauthorizedAccessException"))
+}
+
+func (e *httpStatusError) Error() string {
+	if e.kind == nil {
+		return fmt.Sprintf("HTTP %d", e.status)
+	}
+	return fmt.Sprintf("HTTP %d: %v", e.status, e.kind)
+}
+
+func (e *httpStatusError) Unwrap() error { return e.kind }
 
 func (c *Client) readLimit() int64 {
 	c.mu.Lock()

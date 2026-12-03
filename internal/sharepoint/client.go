@@ -74,6 +74,9 @@ type Client struct {
 	maxReadSize int64
 	pacer       *smb.Pacer
 	webs        map[string]webInfo
+	// searchIDs maps site URLs from DiscoverSites to the site collection
+	// IDs search sent with them.
+	searchIDs map[string]string
 	// exports maps "share|virtual path" to the list it renders.
 	exports map[string]listRef
 	// anonymous is set when the client sends no credentials.

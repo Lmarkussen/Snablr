@@ -46,7 +46,7 @@ func (c *Client) readFile(fs *smb2.Share, share, path string, maxReadSize int64)
 		return nil, fmt.Errorf("%w: %s on %s is %d bytes, limit is %d", ErrFileTooLarge, path, share, info.Size(), maxReadSize)
 	}
 
-	data, err := readFileContent(progressReader{r: knownSizeReader(file, info.Size()), w: watchdog}, maxReadSize)
+	data, err := readSizedContent(progressReader{r: knownSizeReader(file, info.Size()), w: watchdog}, maxReadSize, info.Size())
 	if err != nil {
 		if os.IsPermission(err) {
 			return nil, fmt.Errorf("read %s on %s: %w", path, share, os.ErrPermission)
@@ -101,7 +101,11 @@ func (c *Client) readFilePrefix(fs *smb2.Share, share, path string, limit int64)
 	defer file.Close()
 	watchdog.touch()
 
-	data, err := readFileContent(progressReader{r: io.LimitReader(file, limit), w: watchdog}, 0)
+	expected := file.OpenStat().Size()
+	if expected > limit {
+		expected = limit
+	}
+	data, err := readSizedContent(progressReader{r: io.LimitReader(file, limit), w: watchdog}, 0, expected)
 	if err != nil {
 		if os.IsPermission(err) {
 			return nil, fmt.Errorf("read %s on %s: %w", path, share, os.ErrPermission)
@@ -118,6 +122,14 @@ func (c *Client) readFilePrefix(fs *smb2.Share, share, path string, limit int64)
 // non-EOF status on the following read; that status must not discard the
 // already-delivered content, or the file is silently lost to content analysis.
 func readFileContent(file io.Reader, maxReadSize int64) ([]byte, error) {
+	return readSizedContent(file, maxReadSize, 0)
+}
+
+// readSizedContent is readFileContent for a file whose size is known
+// (expected > 0): a status that ends the read before that many bytes arrived
+// is a failed transfer, not end-of-file, so the truncated content is not
+// reported as the whole file.
+func readSizedContent(file io.Reader, maxReadSize, expected int64) ([]byte, error) {
 	var data []byte
 	buffer := make([]byte, 64*1024)
 	for {
@@ -138,6 +150,9 @@ func readFileContent(file io.Reader, maxReadSize int64) ([]byte, error) {
 			// read is never end-of-stream: the content would be incomplete.
 			var contextErr *smb2.ContextError
 			if len(data) > 0 && !errors.As(err, &contextErr) {
+				if expected > 0 && int64(len(data)) < expected {
+					return nil, fmt.Errorf("read stopped after %d of %d bytes: %w", len(data), expected, err)
+				}
 				return data, nil
 			}
 			return nil, err

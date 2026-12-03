@@ -56,3 +56,17 @@ func TestReadFileContentStopsAtEOF(t *testing.T) {
 type errorReader struct{}
 
 func (errorReader) Read([]byte) (int, error) { return 0, errors.New("connection reset") }
+
+// A status after part of a file of known size is a failed transfer: the
+// truncated bytes must not pass as the whole file.
+func TestReadSizedContentRejectsTruncatedFile(t *testing.T) {
+	t.Parallel()
+	content := []byte("AdminPassword=Synthetic-Read-123!\n")
+	if _, err := readSizedContent(&statusAfterDataReader{data: content[:10]}, 0, int64(len(content))); err == nil {
+		t.Fatal("readSizedContent accepted 10 bytes of a file reported as longer")
+	}
+	got, err := readSizedContent(&statusAfterDataReader{data: content}, 0, int64(len(content)))
+	if err != nil || string(got) != string(content) {
+		t.Fatalf("complete file before status = %q, %v", got, err)
+	}
+}

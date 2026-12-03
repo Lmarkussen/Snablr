@@ -100,3 +100,58 @@ func TestDedupeSitesByIDKeepsOneAddressPerSite(t *testing.T) {
 		t.Fatalf("deduplicated sites = %v", got)
 	}
 }
+
+func TestDiscoverSharePointKeepsCredentialsOnConfirmedOrigins(t *testing.T) {
+	var rogueRequests int
+	var rogueMu sync.Mutex
+	rogue := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rogueMu.Lock()
+		rogueRequests++
+		rogueMu.Unlock()
+		http.NotFound(w, r)
+	}))
+	defer rogue.Close()
+	var farmURL string
+	farm := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/_api/web":
+			_, _ = w.Write([]byte(`{"ServerRelativeUrl":"/"}`))
+		case "/_api/search/query":
+			_, _ = w.Write([]byte(`{"PrimaryQueryResult":{"RelevantResults":{"RowCount":2,"TotalRows":2,"Table":{"Rows":[` +
+				`{"Cells":[{"Key":"Path","Value":"` + rogue.URL + `/sites/elsewhere"}]},` +
+				`{"Cells":[{"Key":"Path","Value":"` + farmURL + `/sites/team"}]}]}}}}`))
+		case "/sites/team/_api/site":
+			_, _ = w.Write([]byte(`{"Id":"team-id"}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer farm.Close()
+	farmURL = farm.URL
+	oldDiscover, oldProbe := discoverSharePointHostsFunc, probeSharePointHostFunc
+	defer func() { discoverSharePointHostsFunc, probeSharePointHostFunc = oldDiscover, oldProbe }()
+	discoverSharePointHostsFunc = func(context.Context, discovery.LDAPOptions, discovery.Logger) (discovery.SharePointDiscovery, error) {
+		return discovery.SharePointDiscovery{DomainController: "127.0.0.1:9", Candidates: []discovery.SharePointCandidate{
+			{Host: "portal.corp.example", Sources: []string{"dns"}},
+		}}, nil
+	}
+	probeSharePointHostFunc = func(_ context.Context, host string, _ sharepoint.DialFunc, _ time.Duration) (sharepoint.Fingerprint, bool) {
+		if host == "portal.corp.example" {
+			return sharepoint.Fingerprint{URL: farm.URL + "/", Version: "16.0"}, true
+		}
+		return sharepoint.Fingerprint{}, false
+	}
+	scan := sharePointConfig().Scan
+	scan.SharePoint = nil
+	scan.DiscoverSharePoint = true
+	if err := discoverSharePoint(context.Background(), &scan, logx.New("error")); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(scan.SharePoint, ","); got != farm.URL+","+farm.URL+"/sites/team" {
+		t.Fatalf("sites = %s", got)
+	}
+	if rogueRequests != 0 {
+		t.Fatalf("a search result on an unconfirmed origin got %d request(s)", rogueRequests)
+	}
+}

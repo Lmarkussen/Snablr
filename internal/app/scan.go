@@ -1001,7 +1001,7 @@ func scanHost(ctx context.Context, host, source string, dfsTargets []discovery.D
 				return nil
 			}
 			for _, filePlan := range plannedFiles {
-				remote, ok := fileIndex[strings.ToLower(filePlan.Path)]
+				remote, ok := fileIndex[filePlan.Path]
 				if !ok {
 					continue
 				}
@@ -1104,7 +1104,9 @@ func scanHost(ctx context.Context, host, source string, dfsTargets []discovery.D
 				Source:             fileSource,
 				PrioritizeADShares: cfg.Scan.PrioritizeADShares,
 			})
-			fileIndex[strings.ToLower(remote.Path)] = remote
+			// Keyed by the exact path the planner returns: a case-sensitive
+			// share can hold Config.txt and config.txt side by side.
+			fileIndex[strings.TrimSpace(remote.Path)] = remote
 			if len(fileInputs) >= sharePlanningBatchSize {
 				return flushBatch()
 			}

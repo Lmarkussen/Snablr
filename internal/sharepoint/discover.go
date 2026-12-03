@@ -23,16 +23,10 @@ type DialFunc func(ctx context.Context, network, address string) (net.Conn, erro
 // only.
 func NewDialer(dnsServer, domain string) DialFunc {
 	dialer := &net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second}
-	dnsServer = strings.TrimSpace(dnsServer)
-	if dnsServer == "" {
+	if strings.TrimSpace(dnsServer) == "" {
 		return dialer.DialContext
 	}
-	if _, _, err := net.SplitHostPort(dnsServer); err != nil {
-		dnsServer = net.JoinHostPort(dnsServer, "53")
-	}
-	fallback := &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
-		return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, network, dnsServer)
-	}}
+	lookup := NewLookup(dnsServer, domain)
 	return func(ctx context.Context, network, address string) (net.Conn, error) {
 		host, port, err := net.SplitHostPort(address)
 		if err != nil || net.ParseIP(host) != nil {
@@ -41,12 +35,9 @@ func NewDialer(dnsServer, domain string) DialFunc {
 		if _, err := net.DefaultResolver.LookupHost(ctx, host); err == nil {
 			return dialer.DialContext(ctx, network, address)
 		}
-		addrs, err := fallback.LookupHost(ctx, host)
-		if (err != nil || len(addrs) == 0) && !strings.Contains(host, ".") && strings.TrimSpace(domain) != "" {
-			addrs, err = fallback.LookupHost(ctx, host+"."+strings.Trim(strings.TrimSpace(domain), "."))
-		}
-		if err != nil || len(addrs) == 0 {
-			return nil, fmt.Errorf("resolve %s: %w", host, errors.Join(err, errors.New("no address from the system resolver or "+dnsServer)))
+		addrs, err := lookup(ctx, host)
+		if err != nil {
+			return nil, err
 		}
 		var lastErr error
 		for _, addr := range addrs {
@@ -57,6 +48,42 @@ func NewDialer(dnsServer, domain string) DialFunc {
 			lastErr = err
 		}
 		return nil, lastErr
+	}
+}
+
+// LookupFunc resolves a host name to its addresses.
+type LookupFunc func(ctx context.Context, host string) ([]string, error)
+
+// NewLookup resolves names as NewDialer does: the system resolver first,
+// then the DNS server at dnsServer, with the domain suffix added to a name
+// without dots. An IP address resolves to itself.
+func NewLookup(dnsServer, domain string) LookupFunc {
+	dnsServer = strings.TrimSpace(dnsServer)
+	if dnsServer != "" {
+		if _, _, err := net.SplitHostPort(dnsServer); err != nil {
+			dnsServer = net.JoinHostPort(dnsServer, "53")
+		}
+	}
+	fallback := &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, network, dnsServer)
+	}}
+	return func(ctx context.Context, host string) ([]string, error) {
+		if net.ParseIP(host) != nil {
+			return []string{host}, nil
+		}
+		if addrs, err := net.DefaultResolver.LookupHost(ctx, host); err == nil && len(addrs) > 0 {
+			return addrs, nil
+		} else if dnsServer == "" {
+			return nil, fmt.Errorf("resolve %s: %w", host, err)
+		}
+		addrs, err := fallback.LookupHost(ctx, host)
+		if (err != nil || len(addrs) == 0) && !strings.Contains(host, ".") && strings.TrimSpace(domain) != "" {
+			addrs, err = fallback.LookupHost(ctx, host+"."+strings.Trim(strings.TrimSpace(domain), "."))
+		}
+		if err != nil || len(addrs) == 0 {
+			return nil, fmt.Errorf("resolve %s: %w", host, errors.Join(err, errors.New("no address from the system resolver or "+dnsServer)))
+		}
+		return addrs, nil
 	}
 }
 
@@ -76,6 +103,17 @@ var sharePointHeaders = []string{"MicrosoftSharePointTeamServices", "SPRequestGu
 // without credentials and reports the first scheme that answers as
 // SharePoint. Certificates are not verified: the probe only reads headers.
 func ProbeHost(ctx context.Context, host string, dial DialFunc, timeout time.Duration) (Fingerprint, bool) {
+	for _, scheme := range []string{"https", "http"} {
+		if fp, ok := ProbeOrigin(ctx, scheme+"://"+host, dial, timeout); ok {
+			return fp, true
+		}
+	}
+	return Fingerprint{}, false
+}
+
+// ProbeOrigin checks one origin ("http://intranet:8080") as ProbeHost does,
+// without trying the other scheme.
+func ProbeOrigin(ctx context.Context, origin string, dial DialFunc, timeout time.Duration) (Fingerprint, bool) {
 	if dial == nil {
 		dial = NewDialer("", "")
 	}
@@ -92,21 +130,19 @@ func ProbeHost(ctx context.Context, host string, dial DialFunc, timeout time.Dur
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 	defer client.CloseIdleConnections()
-	for _, scheme := range []string{"https", "http"} {
-		target := scheme + "://" + host + "/"
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
-		if err != nil {
-			continue
-		}
-		resp, err := client.Do(req)
-		if err != nil {
-			continue
-		}
-		drain(resp)
-		for _, name := range sharePointHeaders {
-			if resp.Header.Get(name) != "" {
-				return Fingerprint{URL: target, Version: strings.TrimSpace(resp.Header.Get("MicrosoftSharePointTeamServices"))}, true
-			}
+	target := strings.TrimRight(origin, "/") + "/"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return Fingerprint{}, false
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return Fingerprint{}, false
+	}
+	drain(resp)
+	for _, name := range sharePointHeaders {
+		if resp.Header.Get(name) != "" {
+			return Fingerprint{URL: target, Version: strings.TrimSpace(resp.Header.Get("MicrosoftSharePointTeamServices"))}, true
 		}
 	}
 	return Fingerprint{}, false
@@ -134,6 +170,7 @@ func (c *Client) DiscoverSites() ([]string, error) {
 	}
 	seen := map[string]bool{}
 	var sites []string
+	ids := map[string]string{}
 	add := func(raw string) {
 		raw = strings.TrimRight(strings.TrimSpace(raw), "/")
 		if _, err := Origin(raw); err != nil || seen[strings.ToLower(raw)] {
@@ -160,16 +197,26 @@ func (c *Client) DiscoverSites() ([]string, error) {
 				} `json:"RelevantResults"`
 			} `json:"PrimaryQueryResult"`
 		}
-		query := origin + "/_api/search/query?querytext='contentclass:STS_Site'&selectproperties='Path'&trimduplicates=false&rowlimit=500&startrow=" + fmt.Sprint(start)
+		query := origin + "/_api/search/query?querytext='contentclass:STS_Site'&selectproperties='Path,SiteId'&trimduplicates=false&rowlimit=500&startrow=" + fmt.Sprint(start)
 		if err := c.getJSON(query, &result); err != nil {
 			searchErr = err
 			break
 		}
 		rows := result.PrimaryQueryResult.RelevantResults.Table.Rows
 		for _, row := range rows {
+			var path, id string
 			for _, cell := range row.Cells {
-				if cell.Key == "Path" {
-					add(cell.Value)
+				switch cell.Key {
+				case "Path":
+					path = cell.Value
+				case "SiteId":
+					id = cell.Value
+				}
+			}
+			if path != "" {
+				add(path)
+				if id = strings.ToLower(strings.Trim(strings.TrimSpace(id), "{}")); id != "" {
+					ids[strings.ToLower(strings.TrimRight(strings.TrimSpace(path), "/"))] = id
 				}
 			}
 		}
@@ -187,8 +234,19 @@ func (c *Client) DiscoverSites() ([]string, error) {
 			add(me.PersonalURL)
 		}
 	}
+	c.mu.Lock()
+	c.searchIDs = ids
+	c.mu.Unlock()
 	if len(sites) == 0 && searchErr != nil {
 		return nil, searchErr
 	}
 	return sites, nil
+}
+
+// SearchSiteID returns the site collection ID search reported with a site
+// URL that DiscoverSites returned, or "" when it sent none.
+func (c *Client) SearchSiteID(site string) string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.searchIDs[strings.ToLower(strings.TrimRight(strings.TrimSpace(site), "/"))]
 }

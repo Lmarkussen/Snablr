@@ -20,7 +20,11 @@ type SharePointCandidate struct {
 // discovery: candidate host names and the domain controller that answers
 // DNS for them.
 type SharePointDiscovery struct {
-	Candidates       []SharePointCandidate
+	Candidates []SharePointCandidate
+	// DNSNames are all host names in the AD-integrated DNS zones, also those
+	// without a SharePoint-like name: an alias of a confirmed SharePoint
+	// server is found by its address.
+	DNSNames         []string
 	DomainController string
 	DomainName       string
 }
@@ -82,6 +86,7 @@ func DiscoverSharePointHosts(ctx context.Context, opts LDAPOptions, logger Logge
 	forestDN := firstNonEmptyString(rootDSE.RootNamingContext, baseDN)
 
 	found := newCandidateSet()
+	dnsNames := newCandidateSet()
 	// AD-integrated DNS zones: the application partitions and the legacy
 	// System container. Ordinary users can list the records of a zone but
 	// often cannot read their attributes (records an administrator created
@@ -104,7 +109,12 @@ func DiscoverSharePointHosts(ctx context.Context, opts LDAPOptions, logger Logge
 				continue
 			}
 			for _, entry := range records {
-				if host := dnsRecordHost(entry.DN, ""); host != "" && sharePointLikeName(strings.SplitN(host, ".", 2)[0]) {
+				host := dnsRecordHost(entry.DN, "")
+				if host == "" {
+					continue
+				}
+				dnsNames.add(host, "dns")
+				if sharePointLikeName(strings.SplitN(host, ".", 2)[0]) {
 					found.add(host, "dns")
 				}
 			}
@@ -133,7 +143,7 @@ func DiscoverSharePointHosts(ctx context.Context, opts LDAPOptions, logger Logge
 		logger.Debugf("sharepoint discovery: computer search failed: %v", err)
 	}
 
-	result := SharePointDiscovery{Candidates: found.list(), DomainController: domainContext.DomainController, DomainName: domainContext.DomainName}
+	result := SharePointDiscovery{Candidates: found.list(), DNSNames: append([]string(nil), dnsNames.order...), DomainController: domainContext.DomainController, DomainName: domainContext.DomainName}
 	if logger != nil {
 		logger.Infof("sharepoint discovery: %d candidate host(s) in Active Directory", len(result.Candidates))
 	}

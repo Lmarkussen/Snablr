@@ -82,6 +82,11 @@ func newScanClientForHost(host string, scan config.ScanConfig) scanClient {
 		}
 	}
 	opts := sharepoint.Options{Sites: sites, MaxVersions: sharePointVersions(scan), Dial: sharepoint.NewDialer(firstNonEmpty(scan.SharePointDNS, scan.DomainController), scan.Domain)}
+	if sharepoint.IsOnline(origin) {
+		// SharePoint Online is public: its names resolve through the
+		// system resolver, and an Entra ID token signs the requests.
+		opts.Dial, opts.Tokens = nil, sharePointTokens
+	}
 	if scan.Stealth {
 		opts.UserAgent = stealthUserAgent
 	}

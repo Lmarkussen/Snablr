@@ -432,7 +432,7 @@ func (c *Client) walkLibrary(webURL string, web webInfo, listID, libraryPath str
 				return err
 			}
 			if c.opts.MaxVersions > 0 && item.UIVersion > 512 {
-				if err := c.walkVersions(webURL, web, item.FileRef, opts, fn); err != nil {
+				if err := c.walkVersions(webURL, web, item.FileRef, rel, fn); err != nil {
 					if errors.Is(err, os.ErrPermission) || errors.Is(err, os.ErrNotExist) {
 						continue
 					}
@@ -448,7 +448,7 @@ func (c *Client) walkLibrary(webURL string, web webInfo, listID, libraryPath str
 
 // walkVersions reports the most recent earlier versions of a file under
 // their history URL.
-func (c *Client) walkVersions(webURL string, web webInfo, fileRef string, opts smb.WalkOptions, fn func(smb.RemoteFile) error) error {
+func (c *Client) walkVersions(webURL string, web webInfo, fileRef, currentRel string, fn func(smb.RemoteFile) error) error {
 	var versions struct {
 		Value []struct {
 			URL     string `json:"Url"`
@@ -466,12 +466,16 @@ func (c *Client) walkVersions(webURL string, web webInfo, fileRef string, opts s
 		if i >= c.opts.MaxVersions {
 			break
 		}
+		// A version is in scope when its file is: the path filters and
+		// depth were applied to the current file, not to the history URL.
 		rel := strings.TrimLeft(version.URL, "/")
-		if rel == "" || !pathAllowed(rel, opts) {
+		if rel == "" {
 			continue
 		}
 		created, _ := time.Parse(time.RFC3339, version.Created)
-		if err := fn(remoteFile(c.originString(), web, rel, version.Size, created)); err != nil {
+		file := remoteFile(c.originString(), web, rel, version.Size, created)
+		file.ScopePath = currentRel
+		if err := fn(file); err != nil {
 			return err
 		}
 	}

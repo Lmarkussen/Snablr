@@ -36,4 +36,7 @@ type FileInput struct {
 	Extension          string
 	Source             string
 	PrioritizeADShares bool
+	// ScopePath, when set, is checked against the path filters instead of
+	// Path (see smb.RemoteFile.ScopePath).
+	ScopePath string
 }

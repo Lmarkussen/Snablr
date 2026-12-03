@@ -352,13 +352,20 @@ func (s *SQLiteStore) LookupAccess(contextID, fileKey string) (bool, error) {
 	return err == nil && present == 1, err
 }
 
+// ResumeTargetComplete and ResumeShareComplete report a host or share as
+// complete only while none of its files is partial: a file that was read but
+// not fully inspected is retried, which needs its share to be walked again.
+// File rows keep the share name lowercased, so names compare without case.
 func (s *SQLiteStore) ResumeTargetComplete(host string) (bool, error) {
 	var status string
 	err := s.db.QueryRow(`SELECT status FROM targets WHERE scan_id=? AND host=?`, s.scanID, host).Scan(&status)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
-	return status == "completed", err
+	if err != nil || status != "completed" {
+		return false, err
+	}
+	return s.noPartialFiles(`SELECT 1 FROM files WHERE scan_id=? AND host=? COLLATE NOCASE AND status='partial' LIMIT 1`, s.scanID, host)
 }
 
 func (s *SQLiteStore) ResumeShareComplete(host, share string) (bool, error) {
@@ -367,7 +374,19 @@ func (s *SQLiteStore) ResumeShareComplete(host, share string) (bool, error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
-	return status == "completed", err
+	if err != nil || status != "completed" {
+		return false, err
+	}
+	return s.noPartialFiles(`SELECT 1 FROM files WHERE scan_id=? AND host=? COLLATE NOCASE AND share=? COLLATE NOCASE AND status='partial' LIMIT 1`, s.scanID, host, share)
+}
+
+func (s *SQLiteStore) noPartialFiles(query string, args ...any) (bool, error) {
+	var present int
+	err := s.db.QueryRow(query, args...).Scan(&present)
+	if errors.Is(err, sql.ErrNoRows) {
+		return true, nil
+	}
+	return false, err
 }
 
 func (s *SQLiteStore) RemainingFileCount() (int64, error) {

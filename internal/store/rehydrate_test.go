@@ -253,3 +253,50 @@ func itoa(value int) string {
 	}
 	return string(digits[position:])
 }
+
+// A share or host recorded as completed that still holds a partial file is
+// walked again on reuse, so the partial file is retried.
+func TestReuseKeepsSharesWithPartialFilesOpen(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "partial.sqlite")
+	shadow, err := Open(path, Options{ScanID: "completed-scan", Semantics: "semantics-a", FlushEvery: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Now().UTC()
+	// File rows hold the share name lowercased; share rows keep its case.
+	for _, share := range []string{"Clean", "Mixed"} {
+		if err := shadow.RecordShare("synthetic-host", share, "completed", at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := shadow.RecordTarget("synthetic-host", "completed", at); err != nil {
+		t.Fatal(err)
+	}
+	if err := shadow.RecordFile("file-1", "synthetic-host", "Clean", "done.txt", "completed", "semantics-a", 12, at, at, at, at); err != nil {
+		t.Fatal(err)
+	}
+	if err := shadow.RecordFile("file-2", "synthetic-host", "mixed", "encrypted.doc", "partial", "semantics-a", 9, at, at, at, at); err != nil {
+		t.Fatal(err)
+	}
+	if err := shadow.SetScanStatus(StatusCompleted, at); err != nil {
+		t.Fatal(err)
+	}
+	if err := shadow.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	reused, _, ok, err := OpenLatestForReuse(path, ResumeOptions{ExpectedSemantics: "semantics-a", FlushEvery: time.Hour})
+	if err != nil || !ok {
+		t.Fatalf("reuse = %t, %v", ok, err)
+	}
+	defer reused.Close()
+	if complete, err := reused.ResumeShareComplete("synthetic-host", "Clean"); err != nil || !complete {
+		t.Fatalf("share without partial files complete = %t, %v", complete, err)
+	}
+	if complete, err := reused.ResumeShareComplete("synthetic-host", "Mixed"); err != nil || complete {
+		t.Fatalf("share with a partial file complete = %t, %v", complete, err)
+	}
+	if complete, err := reused.ResumeTargetComplete("synthetic-host"); err != nil || complete {
+		t.Fatalf("host with a partial file complete = %t, %v", complete, err)
+	}
+}

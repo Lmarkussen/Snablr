@@ -84,6 +84,12 @@ type ScanConfig struct {
 	// SharePointDNS is the DNS server (a domain controller) that resolves
 	// SharePoint host names the system resolver cannot.
 	SharePointDNS string `yaml:"sharepoint_dns"`
+	// SharePointToken is an Entra ID access or refresh token for
+	// SharePoint Online sites.
+	SharePointToken string `yaml:"-"`
+	// SharePointDeviceCode signs in to SharePoint Online with a device code
+	// before the scan.
+	SharePointDeviceCode bool `yaml:"-"`
 	// Stealth lowers the scan's footprint on the targets; see ApplyStealth.
 	Stealth bool `yaml:"stealth"`
 	// StealthReadSensitive reads files stealth mode otherwise reports by

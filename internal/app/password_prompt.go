@@ -16,7 +16,7 @@ type PasswordPrompt func() (string, error)
 // authentication never use a password, and validation rejects one, so they
 // must not trigger a prompt.
 func scanNeedsPassword(scanCfg config.ScanConfig) bool {
-	if scanCfg.Password != "" || strings.TrimSpace(scanCfg.Username) == "" {
+	if scanCfg.Password != "" || strings.TrimSpace(scanCfg.Username) == "" || sharePointOnlineOnly(scanCfg) {
 		return false
 	}
 	smbAuthMode := strings.ToLower(strings.TrimSpace(scanCfg.SMBAuth))

@@ -41,6 +41,18 @@ func discoverSharePoint(ctx context.Context, scan *config.ScanConfig, logger *lo
 	if !scan.DiscoverSharePoint {
 		return nil
 	}
+	// SharePoint Online sites are not on the domain's network: they are
+	// set aside here and kept as they are.
+	if online := onlineSites(*scan); len(online) > 0 {
+		var onPrem []string
+		for _, site := range scan.SharePoint {
+			if !sharepoint.IsOnline(site) {
+				onPrem = append(onPrem, site)
+			}
+		}
+		scan.SharePoint = onPrem
+		defer func() { scan.SharePoint = uniqueSites(append(scan.SharePoint, online...)) }()
+	}
 	found, err := discoverSharePointHostsFunc(ctx, discovery.LDAPOptions{
 		Username:         scan.Username,
 		Password:         scan.Password,

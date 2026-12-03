@@ -106,6 +106,12 @@ func applyScanOverrides(cfg *config.Config, opts ScanOptions) {
 		versions := *opts.SharePointVersions
 		cfg.Scan.SharePointVersions = &versions
 	}
+	if opts.SharePointToken != "" {
+		cfg.Scan.SharePointToken = opts.SharePointToken
+	}
+	if opts.SharePointDeviceCode {
+		cfg.Scan.SharePointDeviceCode = true
+	}
 	if strings.TrimSpace(opts.Username) != "" {
 		cfg.Scan.Username = opts.Username
 	}
@@ -342,6 +348,13 @@ func validateScanConfig(cfg config.Config) error {
 	authMode := normalizeLDAPAuthMode(cfg.Scan.AuthMode)
 	if authMode != discovery.AuthModePassword && authMode != discovery.AuthModeKerberos {
 		return fmt.Errorf("unsupported auth mode %q: use password or kerberos", cfg.Scan.AuthMode)
+	}
+	if err := validateSharePointOnline(cfg.Scan); err != nil {
+		return err
+	}
+	if sharePointOnlineOnly(cfg.Scan) {
+		// The Entra ID token is the scan's only credential.
+		return validateScanLimits(cfg)
 	}
 	smbAuthMode := strings.ToLower(strings.TrimSpace(cfg.Scan.SMBAuth))
 	if smbAuthMode == "" {

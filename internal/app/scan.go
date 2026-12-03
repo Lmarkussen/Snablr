@@ -357,6 +357,9 @@ func RunScan(ctx context.Context, opts ScanOptions) (err error) {
 		NTDSMaxBytes:      cfg.WIM.MaxNTDSBytes,
 	}, manager, sink, logger)
 
+	if err := prepareSharePointOnline(scanCtx, &cfg.Scan, logger); err != nil {
+		return err
+	}
 	if err := discoverSharePoint(scanCtx, &cfg.Scan, logger); err != nil {
 		return err
 	}

@@ -60,6 +60,10 @@ type Options struct {
 	// Dial replaces the dialer, for example to resolve names through the
 	// domain controller (NewDialer).
 	Dial DialFunc
+	// Tokens, when set, authenticates every request with an Entra ID
+	// access token (SharePoint Online) instead of the Auth passed to
+	// ConnectWithAuth.
+	Tokens TokenSource
 }
 
 // Client reads SharePoint sites of one web application origin.
@@ -168,34 +172,14 @@ func (c *Client) ConnectWithAuth(host string, auth smb.Auth) error {
 		}
 	}
 	var rt http.RoundTripper = base
-	switch auth.Mode {
-	case smb.AuthModePassword, smb.AuthModeNTHash, smb.AuthModeGuest:
-		domain, user := splitUser(auth.Username)
-		if domain == "" {
-			domain = auth.Domain
-		}
-		creds := ntlmCredentials{domain: domain, user: user, password: auth.Password, workstation: strings.TrimSpace(auth.Workstation)}
-		if auth.Mode == smb.AuthModeNTHash {
-			creds.ntHash = append([]byte(nil), auth.NTHash[:]...)
-		}
-		rt = &ntlmTransport{base: base, creds: creds}
-	case smb.AuthModeNull:
-		// Anonymous: requests carry no credentials.
-	case smb.AuthModeKerberos:
-		if net.ParseIP(origin.Hostname()) != nil && !strings.HasPrefix(strings.ToUpper(auth.SPN), "HTTP/") {
-			return fmt.Errorf("sharepoint: Kerberos needs a host name, not the address %s", origin.Hostname())
-		}
-		spn := ""
-		if strings.HasPrefix(strings.ToUpper(auth.SPN), "HTTP/") {
-			spn = auth.SPN
-		}
-		kt, err := newKerberosTransport(base, auth.CCache, spn)
-		if err != nil {
-			return fmt.Errorf("sharepoint: %w", err)
-		}
-		rt = kt
+	switch {
+	case c.opts.Tokens != nil:
+		rt = &bearerTransport{base: base, tokens: c.opts.Tokens, resource: strings.ToLower(origin.Scheme + "://" + origin.Host)}
 	default:
-		return fmt.Errorf("sharepoint: %s authentication is not supported", auth.Mode)
+		var err error
+		if rt, err = authTransport(base, origin, auth); err != nil {
+			return err
+		}
 	}
 	c.mu.Lock()
 	c.origin = origin
@@ -207,7 +191,7 @@ func (c *Client) ConnectWithAuth(host string, auth smb.Auth) error {
 	}
 	c.webs = map[string]webInfo{}
 	c.exports = map[string]listRef{}
-	c.anonymous = auth.Mode == smb.AuthModeNull
+	c.anonymous = c.opts.Tokens == nil && auth.Mode == smb.AuthModeNull
 	c.mu.Unlock()
 
 	sites := c.siteURLs()
@@ -240,7 +224,7 @@ func (c *Client) ConnectWithAuth(host string, auth smb.Auth) error {
 	}
 	// Anonymous requests rarely get the REST API even on an anonymous
 	// site; such a site is still reported.
-	if auth.Mode == smb.AuthModeNull && denied {
+	if c.opts.Tokens == nil && auth.Mode == smb.AuthModeNull && denied {
 		for _, site := range sites {
 			if c.answersAnonymously(site) {
 				return nil
@@ -248,6 +232,41 @@ func (c *Client) ConnectWithAuth(host string, auth smb.Auth) error {
 		}
 	}
 	return firstErr
+}
+
+// authTransport returns the transport that authenticates requests to origin
+// as auth: NTLM, Kerberos or none.
+func authTransport(base http.RoundTripper, origin *url.URL, auth smb.Auth) (http.RoundTripper, error) {
+	switch auth.Mode {
+	case smb.AuthModePassword, smb.AuthModeNTHash, smb.AuthModeGuest:
+		domain, user := splitUser(auth.Username)
+		if domain == "" {
+			domain = auth.Domain
+		}
+		creds := ntlmCredentials{domain: domain, user: user, password: auth.Password, workstation: strings.TrimSpace(auth.Workstation)}
+		if auth.Mode == smb.AuthModeNTHash {
+			creds.ntHash = append([]byte(nil), auth.NTHash[:]...)
+		}
+		return &ntlmTransport{base: base, creds: creds}, nil
+	case smb.AuthModeNull:
+		// Anonymous: requests carry no credentials.
+		return base, nil
+	case smb.AuthModeKerberos:
+		if net.ParseIP(origin.Hostname()) != nil && !strings.HasPrefix(strings.ToUpper(auth.SPN), "HTTP/") {
+			return nil, fmt.Errorf("sharepoint: Kerberos needs a host name, not the address %s", origin.Hostname())
+		}
+		spn := ""
+		if strings.HasPrefix(strings.ToUpper(auth.SPN), "HTTP/") {
+			spn = auth.SPN
+		}
+		kt, err := newKerberosTransport(base, auth.CCache, spn)
+		if err != nil {
+			return nil, fmt.Errorf("sharepoint: %w", err)
+		}
+		return kt, nil
+	default:
+		return nil, fmt.Errorf("sharepoint: %s authentication is not supported", auth.Mode)
+	}
 }
 
 // siteRefused reports whether the server answered for one site only: the
@@ -553,6 +572,9 @@ func (c *Client) download(share, filePath string, prefix int64) (*http.Response,
 	}
 	rel := strings.Trim(strings.ReplaceAll(filePath, `\`, "/"), "/")
 	target := c.originString() + escapePath(strings.TrimRight(web.serverRelative, "/")+"/"+rel)
+	if c.opts.Tokens != nil {
+		target = onlineFileURL(c.originString(), web.serverRelative, rel)
+	}
 	header := http.Header{}
 	if prefix > 0 {
 		header.Set("Range", "bytes=0-"+strconv.FormatInt(prefix-1, 10))
@@ -793,6 +815,23 @@ func escapePath(p string) string {
 		segments[i] = url.PathEscape(segment)
 	}
 	return strings.Join(segments, "/")
+}
+
+// onlineFileURL is the REST address of a file's content: SharePoint Online
+// takes an access token only on /_api/ addresses, not on a file's own URL.
+// An earlier version ("_vti_history/<id>/<path>") is read from the file's
+// versions.
+func onlineFileURL(origin, webRelative, rel string) string {
+	webRelative = strings.TrimRight(webRelative, "/")
+	value := "$value"
+	if rest, ok := strings.CutPrefix(rel, "_vti_history/"); ok {
+		if id, path, ok := strings.Cut(rest, "/"); ok {
+			if _, err := strconv.Atoi(id); err == nil {
+				rel, value = path, "versions("+id+")/$value"
+			}
+		}
+	}
+	return origin + escapePath(webRelative) + "/_api/web/GetFileByServerRelativePath(decodedurl='" + odataString(webRelative+"/"+rel) + "')/" + value
 }
 
 // odataString escapes a value for a single-quoted OData string literal in a

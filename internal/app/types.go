@@ -48,6 +48,8 @@ type ScanOptions struct {
 	SharePoint                 []string
 	SharePointVersions         *int
 	DiscoverSharePoint         bool
+	SharePointToken            string
+	SharePointDeviceCode       bool
 	FileDelay                  string
 	HostDelay                  string
 	ReachabilityTimeoutSeconds int

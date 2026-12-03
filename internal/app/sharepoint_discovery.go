@@ -93,6 +93,21 @@ func discoverSharePoint(ctx context.Context, scan *config.ScanConfig, logger *lo
 	wg.Wait()
 	sort.Slice(confirmed, func(i, j int) bool { return confirmed[i].URL < confirmed[j].URL })
 
+	// Credentials go only to origins the operator named or that answered as
+	// SharePoint: a site that search or the user profile service lists under
+	// any other origin is reported, not scanned.
+	trusted := map[string]bool{}
+	for _, site := range scan.SharePoint {
+		if origin, err := sharepoint.Origin(site); err == nil {
+			trusted[origin] = true
+		}
+	}
+	for _, fp := range confirmed {
+		if origin, err := sharepoint.Origin(fp.URL); err == nil {
+			trusted[origin] = true
+		}
+	}
+
 	sites := append([]string{}, scan.SharePoint...)
 	for _, fp := range confirmed {
 		sites = append(sites, fp.URL)
@@ -126,6 +141,10 @@ func discoverSharePoint(ctx context.Context, scan *config.ScanConfig, logger *lo
 						site = local
 					}
 				}
+			}
+			if origin, err := sharepoint.Origin(site); err != nil || !trusted[origin] {
+				logger.Warnf("sharepoint discovery: %s is not on a confirmed SharePoint address and is not scanned; pass it with --sharepoint to scan it", site)
+				continue
 			}
 			sites = append(sites, site)
 		}

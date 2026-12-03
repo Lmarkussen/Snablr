@@ -880,7 +880,9 @@ func (s *SQLiteStore) IterateFindings(ctx context.Context, batchSize int, visit 
 }
 func (s *SQLiteStore) RecordCredential(c credentialanalysis.Candidate) error {
 	payload, _ := credentialPayload(c)
-	key := fmt.Sprintf("%s|%s|%s|%s", c.CredentialType, c.Identity, c.Path, c.Value)
+	// The source host and share are part of the key: the same credential at
+	// the same relative path on two shares is two records.
+	key := fmt.Sprintf("%s|%s|%s|%s|%s|%s", c.CredentialType, c.Identity, c.Host, c.Share, c.Path, c.Value)
 	return s.enqueueSized(int64(len(payload)), func(tx *sql.Tx) error {
 		if _, err := tx.Exec(`INSERT INTO credentials(scan_id,credential_key,credential_type,identity,value,payload) VALUES(?,?,?,?,?,?) ON CONFLICT(scan_id,credential_key) DO UPDATE SET payload=excluded.payload,value=excluded.value`, s.scanID, key, c.CredentialType, c.Identity, c.Value, payload); err != nil {
 			return err

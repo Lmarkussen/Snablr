@@ -70,7 +70,8 @@ func ResetDatabase(path string) error {
 	}
 	for _, table := range []string{
 		"bookmarks", "scope_exclusions", "access_observations", "members",
-		"finding_rows", "evidence", "credentials", "correlations", "files", "shares",
+		"finding_rows", "evidence", "credentials", "correlations",
+		"derived_findings", "correlation_state_rows", "derived_state", "files", "shares",
 		"targets", "scan_labels", "scans",
 	} {
 		if _, err := tx.Exec("DELETE FROM " + table); err != nil {

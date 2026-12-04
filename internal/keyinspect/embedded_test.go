@@ -42,7 +42,9 @@ func TestInspectorContextShowsKeyEmbeddedInBinary(t *testing.T) {
 	if !strings.HasPrefix(context, "-----BEGIN RSA PRIVATE KEY-----") {
 		t.Fatalf("context does not start at the key: %q", context)
 	}
-	if strings.Contains(context, "MZ") || strings.ContainsRune(context, 0) {
+	// Look for the header text, not "MZ" alone: a random key's base64 body
+	// contains "MZ" in about one run of six.
+	if strings.Contains(context, "DOS mode") || strings.ContainsRune(context, 0) {
 		t.Fatalf("context shows the program header instead of the key: %q", context)
 	}
 }

@@ -98,11 +98,17 @@ type ArchiveConfig struct {
 	InspectExtensionlessText bool  `yaml:"inspect_extensionless_text"`
 }
 
+// DefaultMaxBootImageSize is the default inspection limit for Windows
+// deployment boot images (MDT LiteTouch, WDS boot folders), which are
+// usually 300-600 MB and carry Bootstrap.ini with the deployment account.
+const DefaultMaxBootImageSize = 1024 * 1024 * 1024
+
 type WIMConfig struct {
 	Enabled            bool  `yaml:"enabled"`
 	AutoWIMMaxSize     int64 `yaml:"auto_wim_max_size"`
 	AllowLargeWIMs     bool  `yaml:"allow_large_wims"`
 	MaxWIMSize         int64 `yaml:"max_wim_size"`
+	MaxBootImageSize   int64 `yaml:"max_boot_image_size"`
 	MaxMembers         int   `yaml:"max_members"`
 	MaxMemberBytes     int64 `yaml:"max_member_bytes"`
 	MaxTotalBytes      int64 `yaml:"max_total_bytes"`
@@ -262,6 +268,9 @@ func applyDefaults(cfg *Config) {
 	}
 	if cfg.WIM.MaxWIMSize <= 0 {
 		cfg.WIM.MaxWIMSize = cfg.WIM.AutoWIMMaxSize
+	}
+	if cfg.WIM.MaxBootImageSize <= 0 {
+		cfg.WIM.MaxBootImageSize = DefaultMaxBootImageSize
 	}
 	if cfg.WIM.MaxMembers <= 0 {
 		cfg.WIM.MaxMembers = 8

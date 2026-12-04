@@ -324,6 +324,7 @@ func RunScan(ctx context.Context, opts ScanOptions) (err error) {
 			AutoWIMMaxSize:     cfg.WIM.AutoWIMMaxSize,
 			AllowLargeWIMs:     cfg.WIM.AllowLargeWIMs,
 			MaxWIMSize:         cfg.WIM.MaxWIMSize,
+			MaxBootImageSize:   cfg.WIM.MaxBootImageSize,
 			MaxMembers:         cfg.WIM.MaxMembers,
 			MaxMemberBytes:     cfg.WIM.MaxMemberBytes,
 			MaxTotalBytes:      cfg.WIM.MaxTotalBytes,
@@ -1484,6 +1485,9 @@ func scanReadLimit(cfg config.Config) int64 {
 		}
 		if cfg.WIM.AllowLargeWIMs && cfg.WIM.MaxWIMSize > limit {
 			limit = cfg.WIM.MaxWIMSize
+		}
+		if cfg.WIM.MaxBootImageSize > limit {
+			limit = cfg.WIM.MaxBootImageSize
 		}
 	}
 	// Loose SAM/SYSTEM/SECURITY/NTDS artifacts are read up to their own limits

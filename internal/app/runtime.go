@@ -421,6 +421,9 @@ func validateScanConfig(cfg config.Config) error {
 	if cfg.WIM.MaxWIMSize < 0 {
 		return fmt.Errorf("wim.max_wim_size cannot be negative")
 	}
+	if cfg.WIM.MaxBootImageSize < 0 {
+		return fmt.Errorf("wim.max_boot_image_size cannot be negative")
+	}
 	if cfg.WIM.MaxMembers < 0 {
 		return fmt.Errorf("wim.max_members cannot be negative")
 	}

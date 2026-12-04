@@ -37,6 +37,9 @@ func ShouldInspect(candidate Candidate, opts Options) (bool, string) {
 	if opts.AutoWIMMaxSize > 0 && candidate.Size <= opts.AutoWIMMaxSize {
 		return true, ""
 	}
+	if opts.MaxBootImageSize > 0 && candidate.Size <= opts.MaxBootImageSize && IsBootImage(candidate.Share, candidate.FilePath) {
+		return true, ""
+	}
 	if !opts.AllowLargeWIMs {
 		if opts.AutoWIMMaxSize > 0 {
 			return false, fmt.Sprintf("wim exceeds automatic inspection limit of %d bytes", opts.AutoWIMMaxSize)

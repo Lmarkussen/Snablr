@@ -217,7 +217,7 @@ func (e *Engine) EvaluateContext(ctx context.Context, meta FileMetadata, content
 	}
 	if shouldInspect, skipReason, isWIM := e.wimDecision(meta); isWIM {
 		if !shouldInspect {
-			return e.metadataOnlyEvaluation(meta, skipReason)
+			return e.uninspectedWIMEvaluation(meta, skipReason)
 		}
 		return e.evaluateWIM(ctx, meta, content)
 	}
@@ -378,10 +378,17 @@ func (e *Engine) NeedsContent(meta FileMetadata) bool {
 }
 
 func (e *Engine) evaluateStandard(meta FileMetadata, content []byte, forceContent bool) Evaluation {
+	return e.evaluateStandardWith(meta, content, forceContent, nil)
+}
+
+// evaluateStandardWith is evaluateStandard with extra findings the caller
+// already made for the file, so they are correlated with the rest.
+func (e *Engine) evaluateStandardWith(meta FileMetadata, content []byte, forceContent bool, extra []Finding) Evaluation {
 	evaluation := Evaluation{}
 
 	evaluation.Findings = append(evaluation.Findings, e.filenameScanner.Scan(e.filenameRules, meta)...)
 	evaluation.Findings = append(evaluation.Findings, e.extensionScanner.Scan(e.extensionRules, meta)...)
+	evaluation.Findings = append(evaluation.Findings, extra...)
 	evaluation.Findings = append(evaluation.Findings, findingsFromBackupMatches(meta, e.backupInspector.InspectMetadata(backupCandidate(meta)))...)
 	evaluation.Findings = append(evaluation.Findings, findingsFromAWSMatches(meta, e.awsInspector.InspectMetadata(awsCandidate(meta)))...)
 	evaluation.Findings = append(evaluation.Findings, findingsFromBrowserCredMatches(meta, e.browserInspector.InspectMetadata(browserCredCandidate(meta)))...)
@@ -724,11 +731,13 @@ func (e *Engine) evaluateWIM(ctx context.Context, meta FileMetadata, content []b
 	if err != nil {
 		evaluation.Skipped = true
 		evaluation.SkipReason = fmt.Sprintf("wim inspection failed: %v", err)
+		evaluation.Findings = e.failedWIMFindings(meta, evaluation.SkipReason)
 		return evaluation
 	}
 	if !result.Inspected {
 		evaluation.Skipped = true
 		evaluation.SkipReason = result.SkipReason
+		evaluation.Findings = e.failedWIMFindings(meta, evaluation.SkipReason)
 		return evaluation
 	}
 
@@ -828,6 +837,8 @@ func (e *Engine) wimDecision(meta FileMetadata) (bool, string, bool) {
 		return false, "", false
 	}
 	shouldInspect, reason := wiminspect.ShouldInspect(wiminspect.Candidate{
+		Share:     meta.Share,
+		FilePath:  meta.FilePath,
 		Name:      meta.Name,
 		Extension: meta.Extension,
 		Size:      meta.Size,

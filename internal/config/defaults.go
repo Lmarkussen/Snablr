@@ -49,6 +49,7 @@ func Default() Config {
 			AutoWIMMaxSize:     128 * 1024 * 1024,
 			AllowLargeWIMs:     false,
 			MaxWIMSize:         128 * 1024 * 1024,
+			MaxBootImageSize:   DefaultMaxBootImageSize,
 			MaxMembers:         8,
 			MaxMemberBytes:     1024 * 1024,
 			MaxTotalBytes:      4 * 1024 * 1024,

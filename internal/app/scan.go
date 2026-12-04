@@ -45,6 +45,12 @@ type bundleCandidate struct {
 	filePlan planner.PlannedTarget
 }
 
+// rangeFileOpener is implemented by clients that can read a file in parts
+// (SMB); see scanner.RandomAccessEvaluator.
+type rangeFileOpener interface {
+	OpenRangeFile(share, path string) (*smb.RangeFile, error)
+}
+
 type scanClient interface {
 	SetMaxReadSize(int64)
 	SetOperationContext(context.Context, time.Duration)
@@ -320,21 +326,23 @@ func RunScan(ctx context.Context, opts ScanOptions) (err error) {
 			InspectExtensionlessText: cfg.Archives.InspectExtensionlessText,
 		},
 		WIM: wiminspect.Options{
-			Enabled:            cfg.WIM.Enabled,
-			AutoWIMMaxSize:     cfg.WIM.AutoWIMMaxSize,
-			AllowLargeWIMs:     cfg.WIM.AllowLargeWIMs,
-			MaxWIMSize:         cfg.WIM.MaxWIMSize,
-			MaxBootImageSize:   cfg.WIM.MaxBootImageSize,
-			MaxMembers:         cfg.WIM.MaxMembers,
-			MaxMemberBytes:     cfg.WIM.MaxMemberBytes,
-			MaxTotalBytes:      cfg.WIM.MaxTotalBytes,
-			MaxBinaryArtifacts: cfg.WIM.MaxBinaryArtifacts,
-			MaxBinaryBytes:     cfg.WIM.MaxBinaryBytes,
-			MaxSAMBytes:        cfg.WIM.MaxSAMBytes,
-			MaxSYSTEMBytes:     cfg.WIM.MaxSYSTEMBytes,
-			MaxSECURITYBytes:   cfg.WIM.MaxSECURITYBytes,
-			MaxNTDSBytes:       cfg.WIM.MaxNTDSBytes,
-			MaxImages:          cfg.WIM.MaxImages,
+			Enabled:                cfg.WIM.Enabled,
+			AutoWIMMaxSize:         cfg.WIM.AutoWIMMaxSize,
+			AllowLargeWIMs:         cfg.WIM.AllowLargeWIMs,
+			MaxWIMSize:             cfg.WIM.MaxWIMSize,
+			DeploymentImages:       cfg.WIM.DeploymentImages,
+			MaxDeploymentReadBytes: cfg.WIM.MaxDeploymentReadBytes,
+			DeploymentTextOnly:     cfg.WIM.DeploymentTextOnly,
+			MaxMembers:             cfg.WIM.MaxMembers,
+			MaxMemberBytes:         cfg.WIM.MaxMemberBytes,
+			MaxTotalBytes:          cfg.WIM.MaxTotalBytes,
+			MaxBinaryArtifacts:     cfg.WIM.MaxBinaryArtifacts,
+			MaxBinaryBytes:         cfg.WIM.MaxBinaryBytes,
+			MaxSAMBytes:            cfg.WIM.MaxSAMBytes,
+			MaxSYSTEMBytes:         cfg.WIM.MaxSYSTEMBytes,
+			MaxSECURITYBytes:       cfg.WIM.MaxSECURITYBytes,
+			MaxNTDSBytes:           cfg.WIM.MaxNTDSBytes,
+			MaxImages:              cfg.WIM.MaxImages,
 		},
 		SQLite: sqliteinspect.Options{
 			Enabled:            cfg.SQLite.Enabled,
@@ -990,6 +998,19 @@ func scanHost(ctx context.Context, host, source string, dfsTargets []discovery.D
 					}
 					inventory.MarkCompleted(inventoryKey)
 				}}
+				if opener, ok := client.(rangeFileOpener); ok {
+					// Large deployment images are read in place, in parts.
+					job.OpenRandomAccess = func(ctx context.Context, _ scanner.FileMetadata) (scanner.RandomAccessFile, error) {
+						if err := ctx.Err(); err != nil {
+							return nil, err
+						}
+						file, err := opener.OpenRangeFile(shareName, strings.ReplaceAll(remotePath, "/", `\`))
+						if err != nil {
+							return nil, err
+						}
+						return file, nil
+					}
+				}
 				if inventory != nil && !dependency {
 					inventory.MarkScanning(inventoryKey)
 				}
@@ -1485,9 +1506,6 @@ func scanReadLimit(cfg config.Config) int64 {
 		}
 		if cfg.WIM.AllowLargeWIMs && cfg.WIM.MaxWIMSize > limit {
 			limit = cfg.WIM.MaxWIMSize
-		}
-		if cfg.WIM.MaxBootImageSize > limit {
-			limit = cfg.WIM.MaxBootImageSize
 		}
 	}
 	// Loose SAM/SYSTEM/SECURITY/NTDS artifacts are read up to their own limits

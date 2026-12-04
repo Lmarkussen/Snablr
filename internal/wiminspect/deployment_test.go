@@ -1,9 +1,6 @@
 package wiminspect
 
-import (
-	"strings"
-	"testing"
-)
+import "testing"
 
 func TestIsBootImage(t *testing.T) {
 	for _, tc := range []struct {
@@ -43,28 +40,5 @@ func TestIsDeploymentImage(t *testing.T) {
 		if got := IsDeploymentImage(tc.share, tc.path); got != tc.want {
 			t.Errorf("IsDeploymentImage(%q, %q) = %v, want %v", tc.share, tc.path, got, tc.want)
 		}
-	}
-}
-
-func TestShouldInspectBootImageAboveAutomaticLimit(t *testing.T) {
-	const mib = 1024 * 1024
-	opts := Options{Enabled: true, AutoWIMMaxSize: 128 * mib, MaxWIMSize: 128 * mib, MaxBootImageSize: 1024 * mib}
-
-	ok, reason := ShouldInspect(Candidate{Share: "DeploymentShare$", FilePath: "Boot/LiteTouchPE_x64.wim", Name: "LiteTouchPE_x64.wim", Extension: ".wim", Size: 600 * mib}, opts)
-	if !ok || reason != "" {
-		t.Fatalf("boot image within its own limit should be inspected, got ok=%v reason=%q", ok, reason)
-	}
-	ok, reason = ShouldInspect(Candidate{Share: "Software", FilePath: "W11/sources/boot.wim", Name: "boot.wim", Extension: ".wim", Size: 600 * mib}, opts)
-	if ok || !strings.Contains(reason, "automatic inspection limit") {
-		t.Fatalf("installation media boot.wim must keep the automatic limit, got ok=%v reason=%q", ok, reason)
-	}
-	ok, _ = ShouldInspect(Candidate{Share: "DeploymentShare$", FilePath: "Boot/LiteTouchPE_x64.wim", Name: "LiteTouchPE_x64.wim", Extension: ".wim", Size: 2048 * mib}, opts)
-	if ok {
-		t.Fatal("boot image above the boot image limit must not be inspected")
-	}
-	opts.Enabled = false
-	ok, reason = ShouldInspect(Candidate{Share: "DeploymentShare$", FilePath: "Boot/LiteTouchPE_x64.wim", Name: "LiteTouchPE_x64.wim", Extension: ".wim", Size: 600 * mib}, opts)
-	if ok || reason != "wim inspection disabled" {
-		t.Fatalf("disabled WIM inspection must win, got ok=%v reason=%q", ok, reason)
 	}
 }

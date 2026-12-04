@@ -7,19 +7,23 @@ type Options struct {
 	AutoWIMMaxSize int64
 	AllowLargeWIMs bool
 	MaxWIMSize     int64
-	// MaxBootImageSize is the inspection limit for deployment boot images
-	// (see IsBootImage), which are larger than other WIMs worth opening.
-	MaxBootImageSize   int64
-	MaxMembers         int
-	MaxMemberBytes     int64
-	MaxTotalBytes      int64
-	MaxBinaryArtifacts int
-	MaxBinaryBytes     int64
-	MaxSAMBytes        int64
-	MaxSYSTEMBytes     int64
-	MaxSECURITYBytes   int64
-	MaxNTDSBytes       int64
-	MaxImages          int
+	// DeploymentImages enables in-place reading (InspectReaderAt) of
+	// deployment images that are not opened whole; MaxDeploymentReadBytes
+	// bounds the bytes read from one image, and DeploymentTextOnly limits
+	// it to deployment files (no hives, no Office documents).
+	DeploymentImages       bool
+	MaxDeploymentReadBytes int64
+	DeploymentTextOnly     bool
+	MaxMembers             int
+	MaxMemberBytes         int64
+	MaxTotalBytes          int64
+	MaxBinaryArtifacts     int
+	MaxBinaryBytes         int64
+	MaxSAMBytes            int64
+	MaxSYSTEMBytes         int64
+	MaxSECURITYBytes       int64
+	MaxNTDSBytes           int64
+	MaxImages              int
 	// OfficeInterest reports whether an Office document member is an
 	// interesting content candidate. It lets the caller reuse the configured
 	// filename/path discovery rules instead of duplicating vocabulary here.

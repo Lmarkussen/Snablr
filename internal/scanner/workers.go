@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"runtime"
 	"sync"
 
@@ -22,6 +23,25 @@ type ContextEvaluator interface {
 	EvaluateContext(context.Context, FileMetadata, []byte) Evaluation
 }
 
+// RandomAccessFile is a file read in parts at arbitrary offsets instead of
+// loaded whole. Err reports the first transfer error of its reads.
+type RandomAccessFile interface {
+	io.ReaderAt
+	Size() int64
+	Err() error
+	Close() error
+}
+
+// RandomAccessOpener opens a job's file for reads at arbitrary offsets.
+type RandomAccessOpener func(context.Context, FileMetadata) (RandomAccessFile, error)
+
+// RandomAccessEvaluator evaluates files that are better read in parts
+// (large deployment images) when the job can open them that way.
+type RandomAccessEvaluator interface {
+	NeedsRandomAccess(FileMetadata) bool
+	EvaluateRandomAccess(context.Context, FileMetadata, RandomAccessFile) Evaluation
+}
+
 type Logger interface {
 	Infof(string, ...any)
 	Debugf(string, ...any)
@@ -31,7 +51,10 @@ type Logger interface {
 type Job struct {
 	Metadata    FileMetadata
 	LoadContent ContentLoader
-	OnComplete  JobCallback
+	// OpenRandomAccess, when set, lets the evaluator read the file in parts
+	// instead of loading it whole (see RandomAccessEvaluator).
+	OpenRandomAccess RandomAccessOpener
+	OnComplete       JobCallback
 	// Findings, when set, are written as they are: the job reads and
 	// evaluates nothing. Share-level results (such as sensitive folder
 	// summaries) use it so they reach the sink through the same collector
@@ -182,7 +205,18 @@ func (p *WorkerPool) processJob(ctx context.Context, job Job) (result Result) {
 		p.recordFile(meta)
 	}
 
-	if p.processor.NeedsContent(meta) {
+	randomAccess, _ := p.processor.(RandomAccessEvaluator)
+	var file RandomAccessFile
+	if randomAccess != nil && job.OpenRandomAccess != nil && randomAccess.NeedsRandomAccess(meta) {
+		file, err = job.OpenRandomAccess(ctx, meta)
+		if err != nil {
+			file = nil
+			if !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+				p.logError("open failed for %s: %v", meta.FilePath, err)
+				p.recordReadError(meta, err)
+			}
+		}
+	} else if p.processor.NeedsContent(meta) {
 		if job.LoadContent == nil {
 			err = fmt.Errorf("content loader is required for %s", meta.FilePath)
 			p.logError("%v", err)
@@ -208,7 +242,21 @@ func (p *WorkerPool) processJob(ctx context.Context, job Job) (result Result) {
 		}
 	}
 
-	if evaluator, ok := p.processor.(ContextEvaluator); ok {
+	if file != nil {
+		result.Evaluation = randomAccess.EvaluateRandomAccess(ctx, meta, file)
+		_ = file.Close()
+		if readErr := file.Err(); readErr != nil {
+			// A transfer failure leaves the file unfinished, so it is
+			// scanned again on resume.
+			err = readErr
+			if !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+				p.logError("read failed for %s: %v", meta.FilePath, err)
+				p.recordReadError(meta, err)
+			}
+		} else if p.recorder != nil && !meta.BundleDependency {
+			p.recorder.IncFilesRead()
+		}
+	} else if evaluator, ok := p.processor.(ContextEvaluator); ok {
 		result.Evaluation = evaluator.EvaluateContext(ctx, meta, content)
 	} else {
 		result.Evaluation = p.processor.Evaluate(meta, content)

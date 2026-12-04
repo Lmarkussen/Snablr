@@ -184,3 +184,23 @@ func chdir(t *testing.T, dir string) func() {
 		}
 	}
 }
+
+func TestStealthReadsDeploymentImagesWithinSmallBudget(t *testing.T) {
+	cfg := Default()
+	if !cfg.WIM.DeploymentImages || cfg.WIM.MaxDeploymentReadBytes != DefaultMaxDeploymentReadBytes || cfg.WIM.DeploymentTextOnly {
+		t.Fatalf("unexpected defaults: %+v", cfg.WIM)
+	}
+	ApplyStealth(&cfg)
+	if cfg.WIM.Enabled {
+		t.Fatal("stealth must not open WIM images whole")
+	}
+	if !cfg.WIM.DeploymentImages || !cfg.WIM.DeploymentTextOnly || cfg.WIM.MaxDeploymentReadBytes != StealthMaxDeploymentReadBytes {
+		t.Fatalf("stealth deployment image settings: %+v", cfg.WIM)
+	}
+	cfg = Default()
+	cfg.WIM.MaxDeploymentReadBytes = 4 << 20
+	ApplyStealth(&cfg)
+	if cfg.WIM.MaxDeploymentReadBytes != 4<<20 {
+		t.Fatal("a smaller explicit budget must be kept in stealth")
+	}
+}

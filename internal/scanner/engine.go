@@ -740,7 +740,11 @@ func (e *Engine) evaluateWIM(ctx context.Context, meta FileMetadata, content []b
 		evaluation.Findings = e.failedWIMFindings(meta, evaluation.SkipReason)
 		return evaluation
 	}
+	return e.wimResultEvaluation(ctx, meta, result, evaluation)
+}
 
+// wimResultEvaluation turns the members extracted from a WIM into findings.
+func (e *Engine) wimResultEvaluation(ctx context.Context, meta FileMetadata, result wiminspect.Result, evaluation Evaluation) Evaluation {
 	evaluation.Cleanup = result.Cleanup
 	evaluation.BinaryArtifacts = make([]artifact.Binary, 0, len(result.BinaryMembers))
 	findings := make([]Finding, 0)

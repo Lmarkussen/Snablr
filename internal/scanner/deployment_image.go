@@ -1,8 +1,10 @@
 package scanner
 
 import (
+	"context"
 	"fmt"
 
+	"snablr/internal/artifact"
 	"snablr/internal/rules"
 	"snablr/internal/wiminspect"
 )
@@ -63,4 +65,34 @@ func deploymentImageFindings(meta FileMetadata, reason string) []Finding {
 		Context:         context,
 		ContextRedacted: context,
 	})}
+}
+
+// NeedsRandomAccess reports whether a file is a deployment image that is
+// read in place: a WIM in a deployment location that the normal WIM limits
+// do not open whole (too large, or WIM inspection off as in stealth).
+func (e *Engine) NeedsRandomAccess(meta FileMetadata) bool {
+	meta = meta.Normalized()
+	if meta.IsDir || !e.wimInspector.DeploymentImages || e.withholdsContent(meta) || e.shouldSkipByPath(meta) {
+		return false
+	}
+	shouldInspect, _, isWIM := e.wimDecision(meta)
+	return isWIM && !shouldInspect && wiminspect.IsDeploymentImage(meta.Share, meta.FilePath)
+}
+
+// EvaluateRandomAccess reads a deployment image in place and evaluates its
+// deployment files, hives and documents like those of an opened WIM. When
+// the image cannot be read (budget, unsupported format, transfer error) it
+// is reported for review instead.
+func (e *Engine) EvaluateRandomAccess(ctx context.Context, meta FileMetadata, file RandomAccessFile) Evaluation {
+	meta = meta.Normalized()
+	opts := e.wimInspector
+	opts.OfficeInterest = e.officeMemberInterest()
+	result, err := wiminspect.InspectReaderAt(ctx, file, file.Size(), opts, artifact.Origin{
+		Host: meta.Host, Share: meta.Share, ContainerPath: meta.FilePath,
+	})
+	if err != nil {
+		return e.uninspectedWIMEvaluation(meta, fmt.Sprintf("in-place read failed: %v", err))
+	}
+	evaluation := Evaluation{NeedContent: true, ContentRead: true}
+	return e.wimResultEvaluation(ctx, meta, result, evaluation)
 }

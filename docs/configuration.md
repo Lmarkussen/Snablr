@@ -360,7 +360,8 @@ wim:
   auto_wim_max_size: 134217728
   allow_large_wims: false
   max_wim_size: 134217728
-  max_boot_image_size: 1073741824
+  deployment_images: true
+  max_deployment_read_bytes: 268435456
   max_members: 8
   max_member_bytes: 1048576
   max_total_bytes: 4194304
@@ -383,8 +384,10 @@ Fields:
   Permit `.wim` inspection above the automatic limit when `max_wim_size` allows it.
 - `max_wim_size`
   Absolute maximum `.wim` size Snablr will inspect.
-- `max_boot_image_size`
-  Inspection limit for Windows deployment boot images, which are larger than other images worth opening: MDT LiteTouch images (`LiteTouchPE_*.wim`) anywhere, and WIMs under a `Boot` folder of a WDS `RemoteInstall`/`REMINST` share or an MDT `DeploymentShare`. MDT bakes `Bootstrap.ini`, with the deployment share account, into these images. Default 1 GiB. Windows installation media (`sources\boot.wim` on a software share) keeps the normal limits. A deployment image that is not opened (too large, WIM inspection off as in `--stealth`, or inspection failed) is still reported for review as `wim.deployment_image_not_inspected`.
+- `deployment_images`
+  Read Windows deployment images in place when they are not opened whole (larger than the WIM limits, or WIM inspection off as in `--stealth`). Deployment images are MDT LiteTouch boot images (`LiteTouchPE_*.wim`), WIMs in a WDS `RemoteInstall`/`REMINST` share or an MDT `DeploymentShare`, and images in an MDT `Captures` folder. MDT bakes `Bootstrap.ini`, with the deployment share account, into its boot images. Only the image header, its file list and the targeted members (deployment files, hives, interesting Office documents) are transferred, and no external tools are needed; XPRESS, LZX and uncompressed images are supported (not LZMS/ESD or split images). Windows installation media (`sources\boot.wim` on a software share) keeps the normal limits. In `--stealth` only deployment files (`Bootstrap.ini`, `CustomSettings.ini`, unattend, task sequences) are read, within 16 MiB per image.
+- `max_deployment_read_bytes`
+  Most bytes transferred from one deployment image read in place (default 256 MiB). A deployment image that cannot be read (over this budget, unsupported format, or not readable in place, as on SharePoint) is reported for review as `wim.deployment_image_not_inspected`.
 - `max_members`
   Maximum number of targeted WIM members extracted for inspection.
 - `max_member_bytes`

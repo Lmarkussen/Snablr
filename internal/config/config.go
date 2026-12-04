@@ -98,17 +98,26 @@ type ArchiveConfig struct {
 	InspectExtensionlessText bool  `yaml:"inspect_extensionless_text"`
 }
 
-// DefaultMaxBootImageSize is the default inspection limit for Windows
-// deployment boot images (MDT LiteTouch, WDS boot folders), which are
-// usually 300-600 MB and carry Bootstrap.ini with the deployment account.
-const DefaultMaxBootImageSize = 1024 * 1024 * 1024
+// Deployment images (MDT/WDS boot images, captured images) above the WIM
+// limits are read in place: only the parts holding the files of interest
+// are fetched, up to this many bytes per image.
+const (
+	DefaultMaxDeploymentReadBytes = 256 * 1024 * 1024
+	StealthMaxDeploymentReadBytes = 16 * 1024 * 1024
+)
 
 type WIMConfig struct {
-	Enabled            bool  `yaml:"enabled"`
-	AutoWIMMaxSize     int64 `yaml:"auto_wim_max_size"`
-	AllowLargeWIMs     bool  `yaml:"allow_large_wims"`
-	MaxWIMSize         int64 `yaml:"max_wim_size"`
-	MaxBootImageSize   int64 `yaml:"max_boot_image_size"`
+	Enabled        bool  `yaml:"enabled"`
+	AutoWIMMaxSize int64 `yaml:"auto_wim_max_size"`
+	AllowLargeWIMs bool  `yaml:"allow_large_wims"`
+	MaxWIMSize     int64 `yaml:"max_wim_size"`
+	// DeploymentImages reads deployment images that are not opened whole
+	// (too large, or WIM inspection off) in place, see wiminspect.
+	DeploymentImages       bool  `yaml:"deployment_images"`
+	MaxDeploymentReadBytes int64 `yaml:"max_deployment_read_bytes"`
+	// DeploymentTextOnly limits in-place reads to deployment files
+	// (Bootstrap.ini, unattend): set by stealth, not configurable.
+	DeploymentTextOnly bool  `yaml:"-"`
 	MaxMembers         int   `yaml:"max_members"`
 	MaxMemberBytes     int64 `yaml:"max_member_bytes"`
 	MaxTotalBytes      int64 `yaml:"max_total_bytes"`
@@ -269,8 +278,8 @@ func applyDefaults(cfg *Config) {
 	if cfg.WIM.MaxWIMSize <= 0 {
 		cfg.WIM.MaxWIMSize = cfg.WIM.AutoWIMMaxSize
 	}
-	if cfg.WIM.MaxBootImageSize <= 0 {
-		cfg.WIM.MaxBootImageSize = DefaultMaxBootImageSize
+	if cfg.WIM.MaxDeploymentReadBytes <= 0 {
+		cfg.WIM.MaxDeploymentReadBytes = DefaultMaxDeploymentReadBytes
 	}
 	if cfg.WIM.MaxMembers <= 0 {
 		cfg.WIM.MaxMembers = 8
@@ -558,7 +567,13 @@ func ApplyStealth(cfg *Config) {
 	// No separate TCP 445 sweep: each host is contacted when its turn comes.
 	cfg.Scan.SkipReachabilityCheck = true
 	// Large containers mean large transfers; WIM images are not opened.
+	// Deployment images are still read in place, but only their deployment
+	// files and within a small byte budget.
 	cfg.WIM.Enabled = false
+	cfg.WIM.DeploymentTextOnly = true
+	if cfg.WIM.MaxDeploymentReadBytes <= 0 || cfg.WIM.MaxDeploymentReadBytes > StealthMaxDeploymentReadBytes {
+		cfg.WIM.MaxDeploymentReadBytes = StealthMaxDeploymentReadBytes
+	}
 	if cfg.Archives.AutoZIPMaxSize > stealthArchiveAutoMaxSize {
 		cfg.Archives.AutoZIPMaxSize = stealthArchiveAutoMaxSize
 	}

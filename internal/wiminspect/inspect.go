@@ -2,6 +2,7 @@ package wiminspect
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -37,9 +38,6 @@ func ShouldInspect(candidate Candidate, opts Options) (bool, string) {
 	if opts.AutoWIMMaxSize > 0 && candidate.Size <= opts.AutoWIMMaxSize {
 		return true, ""
 	}
-	if opts.MaxBootImageSize > 0 && candidate.Size <= opts.MaxBootImageSize && IsBootImage(candidate.Share, candidate.FilePath) {
-		return true, ""
-	}
 	if !opts.AllowLargeWIMs {
 		if opts.AutoWIMMaxSize > 0 {
 			return false, fmt.Sprintf("wim exceeds automatic inspection limit of %d bytes", opts.AutoWIMMaxSize)
@@ -53,33 +51,7 @@ func ShouldInspect(candidate Candidate, opts Options) (bool, string) {
 }
 
 func Inspect(ctx context.Context, content []byte, opts Options, origin artifact.Origin) (Result, error) {
-	if opts.MaxBinaryArtifacts <= 0 {
-		opts.MaxBinaryArtifacts = 8
-	}
-	if opts.MaxBinaryBytes <= 0 {
-		opts.MaxBinaryBytes = 64 * 1024 * 1024
-	}
-	if opts.MaxMembers <= 0 {
-		opts.MaxMembers = 8
-	}
-	if opts.MaxMemberBytes <= 0 {
-		opts.MaxMemberBytes = 1024 * 1024
-	}
-	if opts.MaxTotalBytes <= 0 {
-		opts.MaxTotalBytes = 4 * 1024 * 1024
-	}
-	if opts.MaxSAMBytes <= 0 {
-		opts.MaxSAMBytes = 32 * 1024 * 1024
-	}
-	if opts.MaxSYSTEMBytes <= 0 {
-		opts.MaxSYSTEMBytes = 64 * 1024 * 1024
-	}
-	if opts.MaxSECURITYBytes <= 0 {
-		opts.MaxSECURITYBytes = 64 * 1024 * 1024
-	}
-	if opts.MaxNTDSBytes <= 0 {
-		opts.MaxNTDSBytes = 512 * 1024 * 1024
-	}
+	opts = withDefaults(opts)
 	if _, err := runner.LookPath("wimlib-imagex"); err != nil {
 		return Result{}, fmt.Errorf("wimlib-imagex not available: %w", err)
 	}
@@ -114,7 +86,45 @@ func Inspect(ctx context.Context, content []byte, opts Options, origin artifact.
 		return Result{}, fmt.Errorf("close temp wim: %w", err)
 	}
 
-	images, err := runner.ListImages(ctx, tmpPath)
+	return inspectImages(ctx, runner, tmpPath, opts, origin, cleanup, &keepWorkspace)
+}
+
+// withDefaults fills unset limits.
+func withDefaults(opts Options) Options {
+	if opts.MaxBinaryArtifacts <= 0 {
+		opts.MaxBinaryArtifacts = 8
+	}
+	if opts.MaxBinaryBytes <= 0 {
+		opts.MaxBinaryBytes = 64 * 1024 * 1024
+	}
+	if opts.MaxMembers <= 0 {
+		opts.MaxMembers = 8
+	}
+	if opts.MaxMemberBytes <= 0 {
+		opts.MaxMemberBytes = 1024 * 1024
+	}
+	if opts.MaxTotalBytes <= 0 {
+		opts.MaxTotalBytes = 4 * 1024 * 1024
+	}
+	if opts.MaxSAMBytes <= 0 {
+		opts.MaxSAMBytes = 32 * 1024 * 1024
+	}
+	if opts.MaxSYSTEMBytes <= 0 {
+		opts.MaxSYSTEMBytes = 64 * 1024 * 1024
+	}
+	if opts.MaxSECURITYBytes <= 0 {
+		opts.MaxSECURITYBytes = 64 * 1024 * 1024
+	}
+	if opts.MaxNTDSBytes <= 0 {
+		opts.MaxNTDSBytes = 512 * 1024 * 1024
+	}
+	return opts
+}
+
+// inspectImages walks the images of a WIM through run and extracts the
+// targeted members. keep is set when the result owns the workspace.
+func inspectImages(ctx context.Context, run cliRunner, tmpPath string, opts Options, origin artifact.Origin, cleanup func() error, keep *bool) (Result, error) {
+	images, err := run.ListImages(ctx, tmpPath)
 	if err != nil {
 		return Result{}, err
 	}
@@ -136,7 +146,7 @@ func Inspect(ctx context.Context, content []byte, opts Options, origin artifact.
 	binaryBytes := int64(0)
 	textBytes := int64(0)
 	for _, imageIndex := range images {
-		paths, err := runner.ListPaths(ctx, tmpPath, imageIndex)
+		paths, err := run.ListPaths(ctx, tmpPath, imageIndex)
 		if err != nil {
 			return Result{}, err
 		}
@@ -151,6 +161,9 @@ func Inspect(ctx context.Context, content []byte, opts Options, origin artifact.
 			// Targeted selection only: existing artifact paths plus interesting
 			// Office documents chosen by the caller's discovery rules.
 			if !isTargetedPath(memberPath) && !isInterestingOfficeMember(memberPath, memberExtension, opts) {
+				continue
+			}
+			if opts.DeploymentTextOnly && !shouldExtractContent(memberPath) {
 				continue
 			}
 			identity := strconv.Itoa(imageIndex) + "\x00" + memberPath
@@ -193,10 +206,13 @@ func Inspect(ctx context.Context, content []byte, opts Options, origin artifact.
 					_ = binary.Close()
 					return Result{}, err
 				}
-				extractErr := runner.ExtractFile(ctx, tmpPath, imageIndex, displayPath, writer)
+				extractErr := run.ExtractFile(ctx, tmpPath, imageIndex, displayPath, writer)
 				closeErr := writer.Close()
 				if extractErr != nil || closeErr != nil {
 					_ = binary.Close()
+					if errors.Is(extractErr, ErrReadBudget) {
+						return Result{}, extractErr
+					}
 					continue
 				}
 				statSize := binary.Size()
@@ -211,8 +227,11 @@ func Inspect(ctx context.Context, content []byte, opts Options, origin artifact.
 			if shouldExtractContent(memberPath) || isInterestingOfficeMember(memberPath, member.Extension, opts) {
 				var data []byte
 				buf := &boundedBytesBuffer{max: opts.MaxMemberBytes}
-				err := runner.ExtractFile(ctx, tmpPath, imageIndex, displayPath, buf)
+				err := run.ExtractFile(ctx, tmpPath, imageIndex, displayPath, buf)
 				if err != nil {
+					if errors.Is(err, ErrReadBudget) {
+						return Result{}, err
+					}
 					continue
 				}
 				data = buf.Bytes()
@@ -232,7 +251,7 @@ func Inspect(ctx context.Context, content []byte, opts Options, origin artifact.
 		}
 	}
 
-	keepWorkspace = true
+	*keep = true
 	return result, nil
 }
 

@@ -8,10 +8,11 @@ import (
 //
 // MDT bakes Bootstrap.ini, with the account that connects to the deployment
 // share, into its LiteTouch boot images, and WDS hands those images out from
-// its RemoteInstall share. Real boot images are 300-600 MB, well above the
-// automatic WIM limit, so they get their own limit (MaxBootImageSize). Images
-// captured into a deployment share or a WDS image group can hold the same
-// files; when any deployment image is left unopened it is still reported for
+// its RemoteInstall share. Images captured into a deployment share or a WDS
+// image group can hold unattend files and hives. Real boot images are
+// 300-600 MB and captured images several GB, well above the automatic WIM
+// limit, so deployment images that are not read whole are read in place
+// (InspectReaderAt). One that cannot be opened at all is still reported for
 // review instead of disappearing from the results.
 
 // IsBootImage reports whether a WIM is a Windows deployment boot image: an

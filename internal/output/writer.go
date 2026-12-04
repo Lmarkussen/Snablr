@@ -17,6 +17,7 @@ import (
 	"snablr/internal/diff"
 	"snablr/internal/metrics"
 	"snablr/internal/scanner"
+	"snablr/internal/sharepoint"
 	"snablr/internal/store"
 	"snablr/internal/ui"
 )
@@ -689,6 +690,9 @@ func (a *atomicOutput) Close() error {
 }
 
 func uncPath(f scanner.Finding) string {
+	if sharepoint.IsHost(f.Host) {
+		return sharepoint.DisplayURL(f.Host, f.Share, f.FilePath)
+	}
 	// Logical container member paths keep forward slashes
 	// ("document.docx!word/document.xml"); only the SMB file path itself is
 	// rendered with Windows separators.
@@ -741,6 +745,9 @@ func downloadHref(f scanner.Finding) string {
 	path := strings.TrimSpace(remoteFilePath(f))
 	if host == "" || share == "" || path == "" {
 		return ""
+	}
+	if sharepoint.IsHost(host) {
+		return sharepoint.HrefURL(host, share, path)
 	}
 	parts := []string{host, share}
 	for _, part := range strings.Split(strings.ReplaceAll(path, `\`, "/"), "/") {

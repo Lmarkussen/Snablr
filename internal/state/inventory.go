@@ -350,8 +350,14 @@ func NormalizeServer(value string) string {
 
 // NormalizeShare canonicalizes SMB share names, which are case-insensitive.
 func NormalizeShare(value string) string {
-	value = strings.Trim(strings.TrimSpace(value), `/\\`)
-	return strings.ToLower(value)
+	value = strings.TrimSpace(value)
+	trimmed := strings.Trim(value, `/\\`)
+	if trimmed == "" && strings.HasPrefix(value, "/") {
+		// The root site of a SharePoint web application is the share "/";
+		// SMB share names never consist of separators only.
+		return "/"
+	}
+	return strings.ToLower(trimmed)
 }
 
 // NormalizePath normalizes SMB separators and dot segments while preserving

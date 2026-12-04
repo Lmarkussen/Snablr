@@ -20,6 +20,7 @@ import (
 	"snablr/internal/diff"
 	"snablr/internal/metrics"
 	"snablr/internal/scanner"
+	"snablr/internal/sharepoint"
 	"snablr/internal/store"
 	"snablr/internal/termsafe"
 )
@@ -1641,11 +1642,11 @@ func (m tuiModel) renderHeader() string {
 			headerField("Skipped:", renderSkippedShares(m.live.ShareQueue.SkippedShares), m.styles.headerValueOrange),
 	}
 	if current := strings.TrimSpace(m.live.ShareQueue.CurrentShare); current != "" {
-		share := termsafe.Text(fmt.Sprintf("\\\\%s\\%s", m.live.ShareQueue.CurrentHost, current))
+		share := termsafe.Text(liveLocation(m.live.ShareQueue.CurrentHost, current, ""))
 		lines = append(lines, headerField("Current share:", share, m.styles.headerValueWhite))
 	}
 	if directory := strings.TrimSpace(m.live.ShareQueue.CurrentDirectory); directory != "" {
-		folder := termsafe.Text(fmt.Sprintf("\\\\%s\\%s\\%s", m.live.ShareQueue.CurrentHost, m.live.ShareQueue.CurrentShare, directory))
+		folder := termsafe.Text(liveLocation(m.live.ShareQueue.CurrentHost, m.live.ShareQueue.CurrentShare, directory))
 		lines = append(lines, headerField("Current folder:", folder, m.styles.headerValueWhite))
 	}
 	if m.completed && m.final != nil {
@@ -2061,6 +2062,8 @@ func findingDisplayPath(f scanner.Finding) string {
 	switch {
 	case strings.TrimSpace(f.FilePath) != "":
 		return uncPath(f)
+	case strings.TrimSpace(f.ArchivePath) != "" && sharepoint.IsHost(f.Host):
+		return sharepoint.DisplayURL(f.Host, f.Share, strings.TrimSpace(f.ArchivePath)+"!"+strings.TrimSpace(f.ArchiveMemberPath))
 	case strings.TrimSpace(f.ArchivePath) != "":
 		return fmt.Sprintf(`\\%s\%s\%s!%s`,
 			valueOrDash(f.Host),
@@ -2283,4 +2286,16 @@ func max(a, b int) int {
 		return a
 	}
 	return b
+}
+
+// liveLocation formats the current share or folder of the live view:
+// \\host\share\folder for SMB, a URL for SharePoint.
+func liveLocation(host, share, directory string) string {
+	if sharepoint.IsHost(host) {
+		return sharepoint.DisplayURL(host, share, directory)
+	}
+	if directory == "" {
+		return fmt.Sprintf("\\\\%s\\%s", host, share)
+	}
+	return fmt.Sprintf("\\\\%s\\%s\\%s", host, share, directory)
 }

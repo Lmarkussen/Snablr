@@ -72,6 +72,18 @@ func TestDeploymentAndCommandPairsAreConfirmed(t *testing.T) {
 			"$secure = ConvertTo-SecureString -String \"Var-Synth-Pass-42\" -AsPlainText -Force\n$cred = [pscredential]::new('CORP\\svc_var', $secure)\n",
 			[]harvestedPair{{`CORP\svc_var`, "Var-Synth-Pass-42"}},
 		},
+		{
+			"PSCredential from account and secure-string variables",
+			"Scripts/deploy-app.ps1",
+			"$user = 'CORP\\svc_deploy'\n$pass = ConvertTo-SecureString 'Deploy-Synth-Var-61!' -AsPlainText -Force\n$cred = New-Object System.Management.Automation.PSCredential($user, $pass)\nInvoke-Command -ComputerName app01 -Credential $cred -ScriptBlock { }\n",
+			[]harvestedPair{{`CORP\svc_deploy`, "Deploy-Synth-Var-61!"}},
+		},
+		{
+			"PSCredential with switches before the string and a plaintext variable",
+			"Scripts/sync.ps1",
+			"$account = \"CORP\\svc_sync\" # service\n$plain = 'Sync-Synth-Plain-77'\n$secure = ConvertTo-SecureString -AsPlainText -Force $plain\n$c = New-Object -TypeName PSCredential -ArgumentList $account, $secure\n$d = [pscredential]::new($account, (ConvertTo-SecureString -AsPlainText -Force 'Sync-Synth-Inline-78'))\n",
+			[]harvestedPair{{`CORP\svc_sync`, "Sync-Synth-Plain-77"}, {`CORP\svc_sync`, "Sync-Synth-Inline-78"}},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -96,6 +108,7 @@ func TestDeploymentAndCommandNegativeControls(t *testing.T) {
 	for _, tc := range []struct{ name, path, content string }{
 		{"net use prompts and templates", "Scripts/a.cmd", "net use Z: \\\\fs01\\deploy * /user:CORP\\svc_map\nnet use Y: \\\\fs01\\data /user:CORP\\svc_map\nnet use %DRV% \\\\fs01\\x %PASS% /user:%USER%\nnet user svc_map /domain\nnet user %USERNAME% *\nnet use \\\\fs01\\ipc$ /delete\n"},
 		{"credentials without plaintext", "Scripts/b.ps1", "$c = Get-Credential\n$x = New-Object PSCredential('CORP\\svc', $c.Password)\n$p = Read-Host -AsSecureString\n$y = New-Object PSCredential('CORP\\svc', $p)\n"},
+		{"credential variables without known values", "Scripts/c.ps1", "$user = Read-Host 'User'\n$plain = $env:SVC_PASSWORD\n$s = ConvertTo-SecureString $plain -AsPlainText -Force\n$c = New-Object PSCredential($user, $s)\n$name = \"$domain\\$svc\"\n$p2 = ConvertTo-SecureString $fromVault -AsPlainText -Force\n$d = New-Object PSCredential($name, $p2)\n$joined = 'CORP\\' + $svc\n$e = New-Object PSCredential($joined, $s)\n"},
 		{"SQL setup without passwords", "setup/ConfigurationFile.ini", "[OPTIONS]\nSQLSVCACCOUNT=\"NT Service\\MSSQLSERVER\"\nAGTSVCACCOUNT=\"NT AUTHORITY\\NETWORK SERVICE\"\nSAPWD=\"\"\nSECURITYMODE=\"SQL\"\n"},
 	} {
 		if _, candidates := harvestAt(t, tc.path, tc.content); len(candidates) > 0 {

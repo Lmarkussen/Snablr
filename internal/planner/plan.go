@@ -43,7 +43,7 @@ func PlanShares(inputs []ShareInput, filters FilterOptions) []PlannedTarget {
 func PlanFiles(inputs []FileInput, filters FilterOptions) []PlannedTarget {
 	planned := make([]PlannedTarget, 0, len(inputs))
 	for _, input := range inputs {
-		if !shareAllowed(input.Share, filters) || !pathAllowed(input.Path, filters) {
+		if !shareAllowed(input.Share, filters) || !pathAllowed(scopePath(input), filters) {
 			continue
 		}
 		score, reasons := scoreFile(input)
@@ -120,6 +120,13 @@ func shareAllowed(name string, filters FilterOptions) bool {
 		}
 	}
 	return true
+}
+
+func scopePath(input FileInput) string {
+	if input.ScopePath != "" {
+		return input.ScopePath
+	}
+	return input.Path
 }
 
 func pathAllowed(path string, filters FilterOptions) bool {

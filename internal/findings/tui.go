@@ -18,6 +18,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"snablr/internal/credentialanalysis"
 	"snablr/internal/scanner"
+	"snablr/internal/sharepoint"
 	"snablr/internal/termsafe"
 )
 
@@ -1069,6 +1070,9 @@ func discoveryTitle(candidate credentialanalysis.Candidate) string {
 }
 
 func sourceLabel(candidate credentialanalysis.Candidate) string {
+	if sharepoint.IsHost(candidate.Host) {
+		return sharepoint.DisplayURL(candidate.Host, candidate.Share, candidate.Path)
+	}
 	if candidate.Host != "" || candidate.Share != "" {
 		return fmt.Sprintf("\\\\%s\\%s\\%s", candidate.Host, candidate.Share, strings.TrimPrefix(candidate.Path, `/`))
 	}
@@ -1077,6 +1081,9 @@ func sourceLabel(candidate credentialanalysis.Candidate) string {
 
 func sourceLabelFinding(f scanner.Finding) string {
 	label := fmt.Sprintf("\\\\%s\\%s\\%s", f.Host, f.Share, strings.TrimPrefix(f.FilePath, `/`))
+	if sharepoint.IsHost(f.Host) {
+		label = sharepoint.DisplayURL(f.Host, f.Share, f.FilePath)
+	}
 	if f.ArchiveMemberPath != "" {
 		label += "!" + f.ArchiveMemberPath
 	}
@@ -2260,6 +2267,9 @@ func correlationSourceLabel(source credentialanalysis.CorrelationSource) string 
 	path := source.Path
 	if source.Container != "" && !strings.HasPrefix(path, source.Container+"!") {
 		path = source.Container + "!" + path
+	}
+	if sharepoint.IsHost(source.Host) {
+		return sharepoint.DisplayURL(source.Host, source.Share, path)
 	}
 	if source.Host != "" && source.Share != "" {
 		return fmt.Sprintf("\\\\%s\\%s\\%s", source.Host, source.Share, strings.TrimPrefix(path, "\\"))

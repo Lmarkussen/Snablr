@@ -13,6 +13,7 @@ import (
 
 	"snablr/internal/config"
 	"snablr/internal/discovery"
+	"snablr/internal/smb"
 	"snablr/pkg/logx"
 )
 
@@ -302,6 +303,11 @@ func isProtocolFailure(err error) bool {
 }
 
 func scanPreflightValidators(cfg config.Config, logger *logx.Logger) []preflightValidator {
+	// A null-session or guest scan has no credentials to check, and one host
+	// refusing it says nothing about the others.
+	if smb.CredentialFree(smb.AuthMode(strings.ToLower(strings.TrimSpace(cfg.Scan.SMBAuth)))) {
+		return nil
+	}
 	validators := make([]preflightValidator, 0, 1)
 	if requiresLDAPPreflight(cfg.Scan) {
 		validators = append(validators, ldapPreflightValidator{
@@ -329,8 +335,8 @@ func scanPreflightValidators(cfg config.Config, logger *logx.Logger) []preflight
 }
 
 func requiresLDAPPreflight(scanCfg config.ScanConfig) bool {
-	hasExplicitTargets := len(scanCfg.Targets) > 0 || strings.TrimSpace(scanCfg.TargetsFile) != ""
-	return (!scanCfg.NoLDAP && !hasExplicitTargets) || scanCfg.DiscoverDFS
+	hasExplicitTargets := len(scanCfg.Targets) > 0 || strings.TrimSpace(scanCfg.TargetsFile) != "" || len(scanCfg.SharePoint) > 0
+	return (!scanCfg.NoLDAP && !hasExplicitTargets && !scanCfg.DiscoverSharePoint) || scanCfg.DiscoverDFS || scanCfg.DiscoverSharePoint
 }
 
 func sleepWithContext(ctx context.Context, duration time.Duration) error {

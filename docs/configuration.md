@@ -135,6 +135,31 @@ snablr scan --targets fileserver.example.com --no-ldap --smb-auth kerberos --ker
 
 SMB Kerberos requires a hostname or explicit `smb_spn` for IP targets, does not fall back to NTLM, and does not accept a password or NT hash in Kerberos mode.
 
+Without credentials, scan as a null session (`--null-session`, `smb_auth: null`) or as a guest (`--guest`, `smb_auth: guest`; `--username` defaults to `Guest` and the password is empty):
+
+```bash
+snablr scan --targets-file hosts.txt --null-session
+snablr scan --targets-file hosts.txt --guest --username nosuchuser
+```
+
+These modes need `--targets` or `--targets-file` (LDAP and DFS discovery need credentials) and skip the credential preflight, since one host refusing the logon says nothing about the others. Every share read this way is reported as a high, actionable "Share Readable Without Credentials" finding. When a host refuses to list its shares, which Windows does for null sessions, Snablr tries about a hundred common share names (Windows roles, NAS products, scanners, backups and common English and Norwegian share names). `--share-wordlist FILE` (`share_wordlist`, one name per line, `#` comments) replaces that list, and `--share` connects to the named shares only. Stealth mode does not guess unless `--share-wordlist` is given. A guest logon with a user name that exists (such as an enabled `Guest` account) is granted as a normal session; the finding records how the server granted it. Null sessions appear as ANONYMOUS LOGON (event 4624) in the target's security log.
+
+### SharePoint
+
+`--sharepoint URL` (repeatable or comma-separated; `sharepoint:` in config) scans self-hosted SharePoint sites through the REST API (`/_api`) with the same credentials as SMB: a password or NT hash over NTLM, Kerberos from a FILE ccache with `--smb-auth kerberos` (the ticket is for `HTTP/<host of the URL>`, so use host names, not addresses; `--smb-spn HTTP/...` overrides it), or anonymous requests with `--null-session`.
+
+```bash
+snablr scan --sharepoint http://intranet,http://intranet/sites/hr --username 'CORP\user' --password '<password>'
+```
+
+Each site and its subsites the account can see are scanned like shares: every document library is walked, files are read through their URL (only the beginning of oversized text files, as for SMB), and findings show the file's URL. `--sharepoint-versions N` (default 5, `0` for none) also reads the N most recent earlier versions of files that have version history, under SharePoint's own history URL (`/_vti_history/<id>/...`): secrets removed from a document often remain in an earlier version. Lists are read too: attachments of list items under their URL (`/Lists/<list>/Attachments/<id>/<file>`), and the text columns of custom, contact, task, announcement and similar lists as one CSV export per list, shown as the list's view URL with `?export=items.csv` (the link opens the list). A list with "Username"/"Password" columns therefore yields confirmed credentials row by row.
+
+Each site is also checked for exposure: a site that answers without credentials is reported as "SharePoint Site Readable Anonymously" (high), also when the scanning account itself has no access to it (SharePoint does not serve its REST API to anonymous users by default, so such a site is reported but not walked). When the account may read permissions, sites and libraries/lists with their own permissions that grant more than limited access to Everyone, All Users (windows), NT AUTHORITY\Authenticated Users or Domain Users (directly or through a SharePoint group) are reported as "SharePoint Content Shared With Everyone" (review).
+
+`--discover-sharepoint` finds SharePoint servers with the scan's domain credentials (a password or Kerberos for LDAP): host names from AD-integrated DNS records with SharePoint-like names (sharepoint, sp-*, intranet/intranett, portal, teams, mysite, samhandling, extranet/ekstranett, ...; records are listed and matched by name, so records ordinary users cannot read are found too), HTTP service principal names, and computers named or described as SharePoint servers. Each candidate is confirmed by an unauthenticated request that must return SharePoint's response headers (the version is logged), and each confirmed farm's search is asked for the site collections the account can see. A site reachable under several addresses is scanned once (site collections are compared by ID). Host names the scanning machine cannot resolve are resolved through the domain controller (`--dc`), also with the domain suffix for short names.
+
+Without `--targets` or `--targets-file` the scan covers only SharePoint; no SMB hosts are resolved or discovered. Stealth mode sends a browser User-Agent and `--file-delay` paces the requests.
+
 ### LDAP Discovery
 
 - `no_ldap`

@@ -46,12 +46,6 @@ func (d *Dialer) DialContext(ctx context.Context, tcpConn net.Conn) (*Session, e
 	if d.Initiator == nil {
 		return nil, &InternalError{"Initiator is empty"}
 	}
-	if i, ok := d.Initiator.(*NTLMInitiator); ok {
-		if i.User == "" {
-			return nil, &InternalError{"Anonymous account is not supported yet. Use guest account instead"}
-		}
-	}
-
 	maxCreditBalance := d.MaxCreditBalance
 	if maxCreditBalance == 0 {
 		maxCreditBalance = clientMaxCreditBalance
@@ -84,6 +78,16 @@ func (c *Session) WithContext(ctx context.Context) *Session {
 		panic("nil context")
 	}
 	return &Session{s: c.s, ctx: ctx, addr: c.addr}
+}
+
+// IsGuest reports whether the server granted a guest session.
+func (c *Session) IsGuest() bool {
+	return c.s.sessionFlags&SMB2_SESSION_FLAG_IS_GUEST != 0
+}
+
+// IsAnonymous reports whether the server granted a null (anonymous) session.
+func (c *Session) IsAnonymous() bool {
+	return c.s.sessionFlags&SMB2_SESSION_FLAG_IS_NULL != 0
 }
 
 // Logoff invalidates the current SMB session.

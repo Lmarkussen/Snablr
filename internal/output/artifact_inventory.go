@@ -7,6 +7,7 @@ import (
 	"sync"
 
 	"snablr/internal/scanner"
+	"snablr/internal/sharepoint"
 )
 
 var backupArtifactExtensions = map[string]struct{}{
@@ -139,6 +140,9 @@ func backupArtifactKey(meta scanner.FileMetadata) string {
 }
 
 func backupArtifactUNCPath(meta scanner.FileMetadata) string {
+	if sharepoint.IsHost(meta.Host) {
+		return sharepoint.DisplayURL(meta.Host, meta.Share, meta.FilePath)
+	}
 	path := strings.TrimSpace(strings.ReplaceAll(meta.FilePath, "/", `\`))
 	host := strings.TrimSpace(meta.Host)
 	share := strings.TrimSpace(meta.Share)

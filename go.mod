@@ -28,7 +28,7 @@ require (
 replace github.com/hirochachacha/go-smb2 => ./third_party/go-smb2
 
 require (
-	github.com/Azure/go-ntlmssp v0.1.0 // indirect
+	github.com/Azure/go-ntlmssp v0.1.0
 	github.com/Velocidex/yaml/v2 v2.2.8 // indirect
 	github.com/alexbrainman/sspi v0.0.0-20250919150558-7d374ff0d59e // indirect
 	github.com/aymanbagabas/go-osc52/v2 v2.0.1 // indirect

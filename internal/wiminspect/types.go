@@ -3,10 +3,13 @@ package wiminspect
 import "snablr/internal/artifact"
 
 type Options struct {
-	Enabled            bool
-	AutoWIMMaxSize     int64
-	AllowLargeWIMs     bool
-	MaxWIMSize         int64
+	Enabled        bool
+	AutoWIMMaxSize int64
+	AllowLargeWIMs bool
+	MaxWIMSize     int64
+	// MaxBootImageSize is the inspection limit for deployment boot images
+	// (see IsBootImage), which are larger than other WIMs worth opening.
+	MaxBootImageSize   int64
 	MaxMembers         int
 	MaxMemberBytes     int64
 	MaxTotalBytes      int64
@@ -25,6 +28,8 @@ type Options struct {
 }
 
 type Candidate struct {
+	Share     string
+	FilePath  string
 	Name      string
 	Extension string
 	Size      int64

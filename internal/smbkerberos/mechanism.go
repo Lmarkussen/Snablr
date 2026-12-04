@@ -58,6 +58,19 @@ func ResolveConfig() string {
 	return "/etc/krb5.conf"
 }
 
+// maxClockSkew is the Kerberos default clock skew tolerance.
+const maxClockSkew = 5 * time.Minute
+
+// ticketUsable reports whether a ticket valid from start to end can be used
+// at now. A ticket issued a moment ago starts in the future when the local
+// clock is slightly behind the KDC; Kerberos accepts that skew.
+func ticketUsable(start, end, now time.Time) bool {
+	if !start.IsZero() && now.Add(maxClockSkew).Before(start) {
+		return false
+	}
+	return end.IsZero() || now.Before(end)
+}
+
 // ValidateCCache checks that a FILE cache has at least one currently usable
 // ticket without exposing cache contents.
 func ValidateCCache(path string) error {
@@ -67,10 +80,7 @@ func ValidateCCache(path string) error {
 	}
 	now := time.Now().UTC()
 	for _, entry := range ccache.GetEntries() {
-		if entry == nil || (!entry.StartTime.IsZero() && now.Before(entry.StartTime)) {
-			continue
-		}
-		if entry.EndTime.IsZero() || now.Before(entry.EndTime) {
+		if entry != nil && ticketUsable(entry.StartTime, entry.EndTime, now) {
 			return nil
 		}
 	}

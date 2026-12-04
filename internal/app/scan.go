@@ -23,6 +23,7 @@ import (
 	"snablr/internal/planner"
 	"snablr/internal/rules"
 	"snablr/internal/scanner"
+	"snablr/internal/sharepoint"
 	"snablr/internal/smb"
 	"snablr/internal/sqliteinspect"
 	"snablr/internal/state"
@@ -112,6 +113,7 @@ func RunScan(ctx context.Context, opts ScanOptions) (err error) {
 	cfg.Scan.WorkerCount = scanner.ResolveWorkerCount(cfg.Scan.WorkerCount)
 	logger.Infof("using %d file scan worker(s)", cfg.Scan.WorkerCount)
 	logStealthSummary(cfg, logger)
+	logCredentialFreeSummary(cfg.Scan, logger)
 
 	scanCtx := ctx
 	var timeoutCancel context.CancelFunc
@@ -364,7 +366,18 @@ func RunScan(ctx context.Context, opts ScanOptions) (err error) {
 		NTDSMaxBytes:      cfg.WIM.MaxNTDSBytes,
 	}, manager, sink, logger)
 
-	resolvedTargets, err := resolveTargetsFunc(scanCtx, cfg.Scan, logger, recorder)
+	if err := prepareSharePointOnline(scanCtx, &cfg.Scan, logger); err != nil {
+		return err
+	}
+	if err := discoverSharePoint(scanCtx, &cfg.Scan, logger); err != nil {
+		return err
+	}
+	var resolvedTargets discovery.PipelineResult
+	if sharePointOnly(cfg.Scan) {
+		logger.Infof("SharePoint-only scan: no SMB targets are resolved or discovered")
+	} else {
+		resolvedTargets, err = resolveTargetsFunc(scanCtx, cfg.Scan, logger, recorder)
+	}
 	if err != nil {
 		if errors.Is(err, context.Canceled) && (errors.Is(ctx.Err(), context.Canceled) || output.WasCanceledByUser(sink)) {
 			operatorInterrupted = true
@@ -406,12 +419,21 @@ func RunScan(ctx context.Context, opts ScanOptions) (err error) {
 			})
 		}
 	}
-	if len(hostInputs) == 0 {
+	if len(hostInputs) == 0 && len(cfg.Scan.SharePoint) == 0 {
 		return fmt.Errorf("no reachable SMB targets available after discovery and reachability checks; provide --targets, adjust discovery settings, or use --skip-reachability-check to inspect unreachable targets")
 	}
 
 	planningTimer := recorder.StartPhase("host_planning")
-	plannedHosts := planner.PlanHosts(hostInputs)
+	var plannedHosts []planner.PlannedTarget
+	if len(hostInputs) > 0 {
+		plannedHosts = planner.PlanHosts(hostInputs)
+	}
+	// SharePoint sites are scanned after the SMB hosts, one host per web
+	// application origin.
+	if spHosts := sharePointHosts(cfg.Scan); len(spHosts) > 0 {
+		logger.Infof("SharePoint: %d site URL(s) on %d web application(s)", len(cfg.Scan.SharePoint), len(spHosts))
+		plannedHosts = append(plannedHosts, spHosts...)
+	}
 	planningTimer.Stop()
 	if len(plannedHosts) > 0 {
 		logger.Infof("scan plan prepared for %d host(s); highest priority=%d (%s)", len(plannedHosts), plannedHosts[0].Priority, plannedHosts[0].Reason)
@@ -542,7 +564,10 @@ func RunScan(ctx context.Context, opts ScanOptions) (err error) {
 			}
 			return err
 		}
-		if !cfg.Scan.ForceRescan && (sqliteAuthority || !incrementalEnabled) && stateManager != nil && stateManager.ShouldSkipHost(target.Host) {
+		// A SharePoint origin is never skipped as a whole: the sites to scan
+		// on it can change between runs (another --sharepoint URL, discovery),
+		// and completed sites are skipped one by one as shares.
+		if !cfg.Scan.ForceRescan && (sqliteAuthority || !incrementalEnabled) && stateManager != nil && !sharepoint.IsHost(target.Host) && stateManager.ShouldSkipHost(target.Host) {
 			logger.Infof("resume: skipping completed host %s", target.Host)
 			output.MarkTargetProcessed(sink)
 			if progress != nil {
@@ -746,7 +771,7 @@ func scanHost(ctx context.Context, host, source string, dfsTargets []discovery.D
 		observer.RecordHost(host)
 	}
 
-	client := newScanClientFunc()
+	client := newScanClientForHost(host, cfg.Scan)
 	client.SetMaxReadSize(scanReadLimit(cfg))
 	// In-flight SMB operations end on scan interruption or after the SMB
 	// timeout without progress, so an unresponsive host cannot stall the scan.
@@ -762,16 +787,29 @@ func scanHost(ctx context.Context, host, source string, dfsTargets []discovery.D
 		return fmt.Errorf("%s: connect failed: %w", host, err)
 	}
 
+	credentialFree := credentialFreeLogonFor(host, cfg.Scan)
+	shareOrigin := "listed by the host"
 	shares, filteredShares, err := listShareCandidates(client, cfg.Scan)
 	if err != nil {
 		if len(cfg.Scan.Share) == 0 {
-			return fmt.Errorf("%s: list shares failed: %w", host, err)
+			guessed, skipped, tried, guessErr := guessShareCandidates(client, cfg.Scan, err)
+			if guessErr != nil {
+				return fmt.Errorf("%s: list shares failed: %w; share name guessing failed: %v", host, err, guessErr)
+			}
+			if tried == 0 {
+				return fmt.Errorf("%s: list shares failed: %w", host, err)
+			}
+			logger.Infof("%s: host refused to list its shares (%v); %d of %d guessed share names are readable", host, err, len(guessed), tried)
+			shares, filteredShares = guessed, skipped
+			shareOrigin = "found by guessing its name (the host refused to list its shares)"
+		} else {
+			shares = configuredShareFallback(cfg.Scan)
+			if len(shares) == 0 {
+				return fmt.Errorf("%s: list shares failed: %w", host, err)
+			}
+			logger.Warnf("%s: share enumeration unavailable; using explicitly configured share(s)", host)
+			shareOrigin = "named with --share (the host refused to list its shares)"
 		}
-		shares = configuredShareFallback(cfg.Scan)
-		if len(shares) == 0 {
-			return fmt.Errorf("%s: list shares failed: %w", host, err)
-		}
-		logger.Warnf("%s: share enumeration unavailable; using explicitly configured share(s)", host)
 	}
 
 	dfsHints := dfsHintsForHost(host, dfsTargets)
@@ -1125,6 +1163,7 @@ func scanHost(ctx context.Context, host, source string, dfsTargets []discovery.D
 				Extension:          remote.Extension,
 				Source:             fileSource,
 				PrioritizeADShares: cfg.Scan.PrioritizeADShares,
+				ScopePath:          remote.ScopePath,
 			})
 			// Keyed by the exact path the planner returns: a case-sensitive
 			// share can hold Config.txt and config.txt side by side.
@@ -1171,6 +1210,29 @@ func scanHost(ctx context.Context, host, source string, dfsTargets []discovery.D
 			walkErrs = append(walkErrs, fmt.Errorf("%s/%s: %w", host, shareName, err))
 			shareScheduler.complete()
 			continue
+		}
+		if reporter, ok := client.(interface {
+			ShareExposures(string) []sharepoint.Exposure
+		}); ok {
+			if err := emitSharePointExposures(poolCtx, jobs, reporter.ShareExposures(shareName), sensitiveFolderBase(host, shareName, sharePlan, shareInfoByName, hasDFSHint, dfsHint), stateManager, logger); err != nil {
+				if stateManager != nil {
+					stateManager.AbortShare(host, shareName)
+				}
+				walkErrs = append(walkErrs, fmt.Errorf("%s/%s: %w", host, shareName, err))
+				shareScheduler.complete()
+				continue
+			}
+		}
+		if credentialFree != "" {
+			finding := scanner.CredentialFreeShareFinding(sensitiveFolderBase(host, shareName, sharePlan, shareInfoByName, hasDFSHint, dfsHint), credentialFree, clientSessionKind(client), credentialFreeShareOrigin(shareOrigin, shareName, cfg.Scan))
+			if err := emitShareFinding(poolCtx, jobs, finding, stateManager, logger); err != nil {
+				if stateManager != nil {
+					stateManager.AbortShare(host, shareName)
+				}
+				walkErrs = append(walkErrs, fmt.Errorf("%s/%s: %w", host, shareName, err))
+				shareScheduler.complete()
+				continue
+			}
 		}
 		if stateManager != nil {
 			stateManager.FinishShareEnumeration(host, shareName)
@@ -1246,9 +1308,22 @@ func smbAuthForHost(host string, cfg config.ScanConfig) (smb.Auth, error) {
 func smbAuthForMode(host string, cfg config.ScanConfig) (smb.Auth, error) {
 	smbAuthMode := strings.ToLower(strings.TrimSpace(cfg.SMBAuth))
 	switch smb.AuthMode(smbAuthMode) {
+	case smb.AuthModeNull:
+		return smb.NewNullAuth(), nil
+	case smb.AuthModeGuest:
+		return smb.NewGuestAuth(cfg.Username, cfg.Domain), nil
 	case smb.AuthModeNTHash:
 		return smb.NewNTHashAuth(cfg.Username, cfg.Domain, cfg.NTHash)
 	case smb.AuthModeKerberos:
+		if sharepoint.IsHost(host) {
+			// SharePoint is reached over HTTP: the ticket is for HTTP/<host>
+			// unless an HTTP service principal is given.
+			spn := ""
+			if strings.HasPrefix(strings.ToUpper(strings.TrimSpace(cfg.SMBSPN)), "HTTP/") {
+				spn = strings.TrimSpace(cfg.SMBSPN)
+			}
+			return smb.NewKerberosAuth(cfg.Username, cfg.Domain, cfg.KerberosCCache, spn), nil
+		}
 		spn, err := resolveSMBSPN(host, cfg.SMBHostname, cfg.SMBSPN)
 		if err != nil {
 			return smb.Auth{}, err
@@ -1286,6 +1361,9 @@ type scanSemantics struct {
 	// name only, so a later full run reads them. Omitted otherwise, so the
 	// fingerprint of every other run is unchanged.
 	WithheldContent bool `json:",omitempty"`
+	// SharePointVersions is set only for scans with SharePoint sites, so
+	// SMB-only fingerprints are unchanged.
+	SharePointVersions *int `json:",omitempty"`
 }
 
 // scannerSemanticsVersion is part of the incremental reuse decision: a change
@@ -1347,6 +1425,13 @@ func scanSemanticsFingerprintWithVersion(cfg config.Config, manager *rules.Manag
 		SQLite:           cfg.SQLite,
 		RulesFingerprint: ruleFingerprint,
 		WithheldContent:  cfg.Scan.Stealth && !cfg.Scan.StealthReadSensitive,
+		SharePointVersions: func() *int {
+			if len(cfg.Scan.SharePoint) == 0 {
+				return nil
+			}
+			versions := sharePointVersions(cfg.Scan)
+			return &versions
+		}(),
 	})
 }
 

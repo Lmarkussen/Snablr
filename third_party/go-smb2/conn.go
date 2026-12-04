@@ -762,7 +762,7 @@ func (conn *conn) tryVerify(pkt []byte, isEncrypted bool) error {
 			}
 		} else {
 			if conn.requireSigning && !isEncrypted {
-				if conn.session != nil {
+				if conn.session != nil && !unsignedSessionSetupAllowed(p) {
 					if conn.session.sessionFlags&(SMB2_SESSION_FLAG_IS_GUEST|SMB2_SESSION_FLAG_IS_NULL) == 0 {
 						// SMB2 interim responses for asynchronously processed
 						// requests are explicitly allowed to be unsigned. The
@@ -779,6 +779,29 @@ func (conn *conn) tryVerify(pkt []byte, isEncrypted bool) error {
 	}
 
 	return nil
+}
+
+// unsignedSessionSetupAllowed reports whether pkt is a SESSION_SETUP response
+// that is legitimately unsigned while the server requires signing: a failure
+// (which establishes no session and has no key to sign with), or a success
+// that grants a guest or null session. The flags in such a success are not yet
+// recorded on the session when the response is verified.
+func unsignedSessionSetupAllowed(p PacketCodec) bool {
+	if p.Command() != SMB2_SESSION_SETUP {
+		return false
+	}
+	switch NtStatus(p.Status()) {
+	case STATUS_SUCCESS:
+	case STATUS_MORE_PROCESSING_REQUIRED, STATUS_PENDING:
+		return false
+	default:
+		return true
+	}
+	r := SessionSetupResponseDecoder(p.Data())
+	if r.IsInvalid() {
+		return false
+	}
+	return r.SessionFlags()&(SMB2_SESSION_FLAG_IS_GUEST|SMB2_SESSION_FLAG_IS_NULL) != 0
 }
 
 func (conn *conn) tryHandle(pkt []byte, e error) error {

@@ -266,7 +266,7 @@ func runScan(args []string) error {
 	targetsFile := fs.String("targets-file", "", "Path to file containing target hosts")
 	profile := fs.String("profile", "", "Scan profile: default, validation, or aggressive")
 	authMode := fs.String("auth", "", "LDAP discovery authentication mode only: password or kerberos (default: password)")
-	smbAuthMode := fs.String("smb-auth", "", "SMB authentication mode: password, ntlm-hash, or kerberos (default: password)")
+	smbAuthMode := fs.String("smb-auth", "", "SMB authentication mode: password, ntlm-hash, kerberos, null, or guest (default: password)")
 	ntHash := fs.String("nt-hash", "", "Precomputed 32-character NT hash for --smb-auth ntlm-hash")
 	kerberosCCache := fs.String("kerberos-ccache", "", "Kerberos FILE credential cache path for LDAP/SMB GSSAPI auth; defaults to KRB5CCNAME")
 	smbHostname := fs.String("smb-hostname", "", "Canonical SMB hostname for Kerberos SPN construction")
@@ -329,6 +329,16 @@ func runScan(args []string) error {
 	stealth := fs.Bool("stealth", false, "Lower the scan footprint: skip ADMIN$/C$/drive shares, one worker, random delays, no 445 sweep, sensitive files by name only (explicit flags override)")
 	stealthReadSensitive := fs.Bool("stealth-read-sensitive", false, "In stealth mode, still open hives, ntds.dit, dumps, tickets and mailbox files")
 	workstation := fs.String("workstation", "", "Client computer name sent in NTLM authentication (default: none)")
+	nullSession := fs.Bool("null-session", false, "Log on anonymously (null session) with no user name or password; needs --targets or --targets-file")
+	guest := fs.Bool("guest", false, "Log on as a guest: --username (default Guest) with an empty password; needs --targets or --targets-file")
+	var sharePointSites multiValueFlag
+	fs.Var(&sharePointSites, "sharepoint", "SharePoint site URL to scan through the REST API, for example http://intranet; may be repeated or comma-separated")
+	discoverSharePoint := fs.Bool("discover-sharepoint", false, "Find SharePoint servers through AD DNS records, HTTP SPNs and computer names, confirm them over HTTP, and scan the sites their search lists")
+	sharePointToken := fs.String("sharepoint-token", "", "SharePoint Online: an Entra ID refresh or access token, or @FILE to read it from a file (or set SNABLR_SHAREPOINT_TOKEN)")
+	sharePointDeviceCode := fs.Bool("sharepoint-device-code", false, "SharePoint Online: sign in with a device code before the scan (works with MFA)")
+	var sharePointVersions optionalIntFlag
+	fs.Var(&sharePointVersions, "sharepoint-versions", "Earlier versions read per SharePoint file (default 5; 0 reads none)")
+	shareWordlist := fs.String("share-wordlist", "", "File of share names a null or guest scan tries when a host refuses to list its shares (replaces the built-in list)")
 	fileDelay := fs.String("file-delay", "", "Random delay before each share connection, directory listing and file open, for example 500ms-2s")
 	hostDelay := fs.String("host-delay", "", "Random delay between hosts, for example 10s-60s")
 	var wimEnabled optionalBoolFlag
@@ -369,6 +379,9 @@ func runScan(args []string) error {
 	if *helpAdvanced {
 		printScanAdvancedUsage(fs)
 		return nil
+	}
+	if err := resolveCredentialFreeMode(*nullSession, *guest, smbAuthMode); err != nil {
+		return err
 	}
 	password, err := resolveCLIAuthPassword(password, passwordFile, passwordPrompt, false, fs, os.Stdin, os.Stderr)
 	if err != nil {
@@ -466,9 +479,50 @@ func runScan(args []string) error {
 		Stealth:                    *stealth,
 		StealthReadSensitive:       *stealthReadSensitive,
 		Workstation:                *workstation,
+		ShareWordlist:              *shareWordlist,
+		SharePoint:                 splitSharePointSites(sharePointSites),
+		SharePointVersions:         sharePointVersions.ptr(),
+		DiscoverSharePoint:         *discoverSharePoint,
+		SharePointToken:            *sharePointToken,
+		SharePointDeviceCode:       *sharePointDeviceCode,
 		FileDelay:                  *fileDelay,
 		HostDelay:                  *hostDelay,
 	})
+}
+
+// splitSharePointSites accepts repeated and comma-separated --sharepoint
+// values.
+func splitSharePointSites(values []string) []string {
+	var sites []string
+	for _, value := range values {
+		for _, site := range strings.Split(value, ",") {
+			if site = strings.TrimSpace(site); site != "" {
+				sites = append(sites, site)
+			}
+		}
+	}
+	return sites
+}
+
+// resolveCredentialFreeMode turns --null-session and --guest into the SMB
+// authentication mode they stand for.
+func resolveCredentialFreeMode(nullSession, guest bool, smbAuthMode *string) error {
+	if !nullSession && !guest {
+		return nil
+	}
+	if nullSession && guest {
+		return fmt.Errorf("--null-session and --guest cannot be used together")
+	}
+	mode := "null"
+	name := "--null-session"
+	if guest {
+		mode, name = "guest", "--guest"
+	}
+	if current := strings.ToLower(strings.TrimSpace(*smbAuthMode)); current != "" && current != mode {
+		return fmt.Errorf("%s cannot be combined with --smb-auth %s", name, *smbAuthMode)
+	}
+	*smbAuthMode = mode
+	return nil
 }
 
 func runDiscover(args []string) error {
@@ -896,6 +950,8 @@ func scanHelpGroups(advanced bool) []scanHelpGroup {
 	groups := []scanHelpGroup{
 		{Title: "Target and scope", Flags: []string{"targets", "targets-file", "share", "path", "exclude-share", "exclude-path"}},
 		{Title: "Authentication", Flags: []string{"username", "password", "user", "pass", "auth", "smb-auth", "domain", "dc", "no-ldap", "list-shares"}},
+		{Title: "Without credentials", Flags: []string{"null-session", "guest", "share-wordlist"}},
+		{Title: "SharePoint", Flags: []string{"sharepoint", "discover-sharepoint", "sharepoint-versions", "sharepoint-device-code", "sharepoint-token"}},
 		{Title: "Persistence and execution", Flags: []string{"resume", "force-rescan", "sqlite-state-file", "dbname", "flushdb", "worker-count", "low-memory", "max-scan-time"}},
 		{Title: "Output", Flags: []string{"no-outfile", "scanned-targets-out", "no-tui", "no-color"}},
 		{Title: "Stealth", Flags: []string{"stealth", "workstation", "file-delay", "host-delay", "stealth-read-sensitive"}},

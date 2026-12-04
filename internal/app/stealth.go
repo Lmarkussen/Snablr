@@ -70,7 +70,7 @@ func logStealthSummary(cfg config.Config, logger *logx.Logger) {
 			logger.Warnf("stealth: no --workstation set; NTLM logons will carry an empty workstation name")
 		}
 	}
-	if len(scan.Targets) == 0 && strings.TrimSpace(scan.TargetsFile) == "" && !scan.NoLDAP {
+	if len(scan.Targets) == 0 && strings.TrimSpace(scan.TargetsFile) == "" && len(scan.SharePoint) == 0 && !scan.NoLDAP {
 		logger.Warnf("stealth: no targets given; computers are discovered through LDAP")
 	}
 }

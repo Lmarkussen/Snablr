@@ -77,6 +77,10 @@ func (i *NTLMInitiator) MechListMIC(bs []byte) ([]byte, error) {
 	if i.ntlm == nil {
 		return nil, fmt.Errorf("NTLM context is not initialized")
 	}
+	if i.ntlm.Session() == nil {
+		// Anonymous authentication establishes no key, so there is no MIC.
+		return nil, nil
+	}
 	mic, _ := i.ntlm.Session().Sum(bs, i.seqNum)
 	return mic, nil
 }
@@ -85,7 +89,27 @@ func (i *NTLMInitiator) SessionKey() ([]byte, error) {
 	if i.ntlm == nil {
 		return nil, fmt.Errorf("NTLM context is not initialized")
 	}
+	if i.ntlm.Session() == nil {
+		return nil, fmt.Errorf("NTLM context has no session key")
+	}
 	return append([]byte(nil), i.ntlm.Session().SessionKey()...), nil
+}
+
+// Anonymous reports whether the initiator authenticates as a null session
+// (empty user name, password and hash). Such a session has no session key.
+func (i *NTLMInitiator) Anonymous() bool {
+	return i.User == "" && i.Password == "" && i.Hash == nil
+}
+
+// anonymousMechanism is implemented by mechanisms that can authenticate
+// without a session key.
+type anonymousMechanism interface {
+	Anonymous() bool
+}
+
+func isAnonymousMechanism(m Mechanism) bool {
+	a, ok := m.(anonymousMechanism)
+	return ok && a.Anonymous()
 }
 
 func (i *NTLMInitiator) infoMap() *ntlm.InfoMap {

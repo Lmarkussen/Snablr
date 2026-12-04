@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestResolveCCache(t *testing.T) {
@@ -59,5 +60,25 @@ func TestUninitializedMechanismDoesNotExposeSecrets(t *testing.T) {
 	}
 	if _, err := mechanism.SessionKey(); err == nil {
 		t.Fatal("expected session key error")
+	}
+}
+
+func TestTicketUsableToleratesClockSkew(t *testing.T) {
+	now := time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC)
+	cases := []struct {
+		name       string
+		start, end time.Time
+		want       bool
+	}{
+		{"current", now.Add(-time.Hour), now.Add(time.Hour), true},
+		{"issued by a KDC a few seconds ahead", now.Add(3 * time.Second), now.Add(10 * time.Hour), true},
+		{"starts beyond the skew", now.Add(10 * time.Minute), now.Add(10 * time.Hour), false},
+		{"expired", now.Add(-10 * time.Hour), now.Add(-time.Minute), false},
+		{"no times", time.Time{}, time.Time{}, true},
+	}
+	for _, tc := range cases {
+		if got := ticketUsable(tc.start, tc.end, now); got != tc.want {
+			t.Errorf("%s: ticketUsable = %v, want %v", tc.name, got, tc.want)
+		}
 	}
 }

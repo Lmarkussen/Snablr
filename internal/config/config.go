@@ -70,6 +70,26 @@ type ScanConfig struct {
 	SMBTimeoutSeconds          int      `yaml:"smb_timeout_seconds"`
 	// Workstation is the client computer name sent in NTLM authentication.
 	Workstation string `yaml:"workstation"`
+	// ShareWordlist replaces the built-in share names a null or guest scan
+	// tries when a host refuses to list its shares.
+	ShareWordlist string `yaml:"share_wordlist"`
+	// SharePoint lists SharePoint site URLs to scan through the REST API.
+	SharePoint []string `yaml:"sharepoint"`
+	// SharePointVersions is the number of earlier versions read per
+	// SharePoint file; zero reads none. Nil uses the default.
+	SharePointVersions *int `yaml:"sharepoint_versions"`
+	// DiscoverSharePoint finds SharePoint web applications and sites
+	// through Active Directory and SharePoint search.
+	DiscoverSharePoint bool `yaml:"discover_sharepoint"`
+	// SharePointDNS is the DNS server (a domain controller) that resolves
+	// SharePoint host names the system resolver cannot.
+	SharePointDNS string `yaml:"sharepoint_dns"`
+	// SharePointToken is an Entra ID access or refresh token for
+	// SharePoint Online sites.
+	SharePointToken string `yaml:"-"`
+	// SharePointDeviceCode signs in to SharePoint Online with a device code
+	// before the scan.
+	SharePointDeviceCode bool `yaml:"-"`
 	// Stealth lowers the scan's footprint on the targets; see ApplyStealth.
 	Stealth bool `yaml:"stealth"`
 	// StealthReadSensitive reads files stealth mode otherwise reports by

@@ -28,6 +28,7 @@ type Provider struct {
 	path               string
 	hasDisplayIDs      bool
 	hasDerivedFindings bool
+	hasScanSettings    bool
 }
 
 func openFinderSQLite(path string) (*sql.DB, error) {
@@ -39,6 +40,10 @@ type Scan struct {
 	Targets                                   string    `json:"targets"`
 	Started, Ended                            time.Time `json:"-"`
 	FindingCount                              int       `json:"finding_count"`
+
+	// Mode is how the scan ran: "normal", "stealth" or "mixed" (continued in
+	// another mode); empty for scans recorded before Snablr stored it.
+	Mode string `json:"-"`
 }
 
 type ScanCounts struct {
@@ -140,7 +145,11 @@ func Open(path string) (*Provider, error) {
 	if err := db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='derived_state'`).Scan(&derivedStateTable); err != nil {
 		return cleanup(fmt.Errorf("inspect derived state table: %w", err))
 	}
-	return &Provider{db: db, path: absolute, hasDisplayIDs: displayTable != 0, hasDerivedFindings: derivedTable != 0 && derivedStateTable != 0}, nil
+	var settingsTable int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='scan_settings'`).Scan(&settingsTable); err != nil {
+		return cleanup(fmt.Errorf("inspect scan settings table: %w", err))
+	}
+	return &Provider{db: db, path: absolute, hasDisplayIDs: displayTable != 0, hasDerivedFindings: derivedTable != 0 && derivedStateTable != 0, hasScanSettings: settingsTable != 0}, nil
 }
 
 func (p *Provider) Close() error {
@@ -200,14 +209,16 @@ func (p *Provider) ListScans(ctx context.Context) ([]Scan, error) {
 SELECT s.scan_id, s.scan_id, COALESCE(s.snablr_version,''), COALESCE(s.semantics,''), s.status,
        s.started_at, COALESCE(s.ended_at,''),
 		` + p.listScanFindingCount() + `,
-       COALESCE((SELECT group_concat(t.host, ', ') FROM targets t WHERE t.scan_id=s.scan_id), '')
+       COALESCE((SELECT group_concat(t.host, ', ') FROM targets t WHERE t.scan_id=s.scan_id), ''),
+       ` + p.listScanMode() + `
 FROM scans s ORDER BY s.started_at DESC`
 	if p.hasDisplayIDs {
 		query = `
 SELECT s.scan_id, COALESCE(l.display_id,s.scan_id), COALESCE(s.snablr_version,''), COALESCE(s.semantics,''), s.status,
        s.started_at, COALESCE(s.ended_at,''),
        ` + p.listScanFindingCount() + `,
-       COALESCE((SELECT group_concat(t.host, ', ') FROM targets t WHERE t.scan_id=s.scan_id), '')
+       COALESCE((SELECT group_concat(t.host, ', ') FROM targets t WHERE t.scan_id=s.scan_id), ''),
+       ` + p.listScanMode() + `
 FROM scans s LEFT JOIN scan_labels l ON l.scan_id=s.scan_id ORDER BY s.started_at DESC`
 	}
 	rows, err := p.db.QueryContext(ctx, query)
@@ -219,7 +230,7 @@ FROM scans s LEFT JOIN scan_labels l ON l.scan_id=s.scan_id ORDER BY s.started_a
 	for rows.Next() {
 		var scan Scan
 		var started, ended string
-		if err := rows.Scan(&scan.ID, &scan.DisplayID, &scan.Version, &scan.Semantics, &scan.Status, &started, &ended, &scan.FindingCount, &scan.Targets); err != nil {
+		if err := rows.Scan(&scan.ID, &scan.DisplayID, &scan.Version, &scan.Semantics, &scan.Status, &started, &ended, &scan.FindingCount, &scan.Targets, &scan.Mode); err != nil {
 			return nil, fmt.Errorf("read persisted scan metadata: %w", err)
 		}
 		scan.Started = parseTime(started)
@@ -230,6 +241,13 @@ FROM scans s LEFT JOIN scan_labels l ON l.scan_id=s.scan_id ORDER BY s.started_a
 		return nil, fmt.Errorf("iterate persisted scans: %w", err)
 	}
 	return scans, nil
+}
+
+func (p *Provider) listScanMode() string {
+	if !p.hasScanSettings {
+		return `''`
+	}
+	return `COALESCE((SELECT m.mode FROM scan_settings m WHERE m.scan_id=s.scan_id), '')`
 }
 
 func (p *Provider) listScanFindingCount() string {

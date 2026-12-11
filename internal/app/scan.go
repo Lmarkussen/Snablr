@@ -185,6 +185,9 @@ func RunScan(ctx context.Context, opts ScanOptions) (err error) {
 	if err := invalidateDerivedCorrelationsForContinuedScan(shadow, sqliteResume); err != nil {
 		return err
 	}
+	if err := recordScanSettings(shadow, cfg); err != nil {
+		return fmt.Errorf("record scan settings: %w", err)
+	}
 	if !opts.NoOutfile {
 		reportPath, reportErr := rawHTMLReportPath(cfg, shadow)
 		if reportErr != nil {

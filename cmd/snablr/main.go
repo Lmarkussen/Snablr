@@ -216,7 +216,7 @@ func printScanIDs(w io.Writer, databasePath string, scans []findings.Scan) {
 		fmt.Fprintf(w, "No scans found in %s.\n", databasePath)
 		return
 	}
-	fmt.Fprintln(w, "SCAN ID\tSTATUS\tSTARTED\tTARGET/DOMAIN")
+	fmt.Fprintln(w, "SCAN ID\tSTATUS\tSTARTED\tTARGET/DOMAIN\tMODE")
 	for _, scan := range scans {
 		targets := strings.TrimSpace(scan.Targets)
 		if targets == "" {
@@ -226,7 +226,11 @@ func printScanIDs(w io.Writer, databasePath string, scans []findings.Scan) {
 		if !scan.Started.IsZero() {
 			started = scan.Started.Format(time.RFC3339)
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", scan.ID, scan.Status, started, targets)
+		mode := strings.TrimSpace(scan.Mode)
+		if mode == "" {
+			mode = "-"
+		}
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", scan.ID, scan.Status, started, targets, mode)
 	}
 }
 

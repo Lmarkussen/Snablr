@@ -2462,7 +2462,7 @@ func (m *model) View() string {
 	if displayID == "" {
 		displayID = scan.ID
 	}
-	header := lipgloss.NewStyle().Foreground(lipgloss.Color("42")).Bold(true).Render("SNABLR // FINDINGS") + "  " + termsafe.Text(displayID) + "  " + displayScanStatus(scan.Status)
+	header := lipgloss.NewStyle().Foreground(lipgloss.Color("42")).Bold(true).Render("SNABLR // FINDINGS") + "  " + termsafe.Text(displayID) + "  " + displayScanStatus(scan.Status) + displayScanMode(scan.Mode)
 	if scan.Targets != "" {
 		header += "  " + termsafe.Text(scan.Targets)
 	}
@@ -2532,9 +2532,22 @@ func scanList(scans []Scan, selected int) string {
 		if displayID == "" {
 			displayID = scan.ID
 		}
-		lines = append(lines, marker+termsafe.Text(displayID)+"  "+displayScanStatus(scan.Status)+"  "+termsafe.Text(scan.Targets)+fmt.Sprintf("  %d findings", scan.FindingCount))
+		lines = append(lines, marker+termsafe.Text(displayID)+"  "+displayScanStatus(scan.Status)+displayScanMode(scan.Mode)+"  "+termsafe.Text(scan.Targets)+fmt.Sprintf("  %d findings", scan.FindingCount))
 	}
 	return strings.Join(lines, "\n")
+}
+
+// displayScanMode marks scans that ran with --stealth; normal scans and scans
+// recorded before the mode was stored show nothing.
+func displayScanMode(mode string) string {
+	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case "stealth":
+		return "  [stealth]"
+	case "mixed":
+		return "  [stealth+normal]"
+	default:
+		return ""
+	}
 }
 
 func displayScanStatus(status string) string {
